@@ -1,0 +1,131 @@
+// Planung des Lernflusses und der Übungsmodi über einer Pfadsicht (content.forPath). Reine Funktionen.
+import { chapterMark, sectionMark } from './store.js';
+import { dayString, effectiveNewLimit, isDue, isSeen, SURE_BOX } from './srs.js';
+
+/** Ab so vielen fälligen Wiederholungen kommen sie ohne Wechsel mit neuen Fragen. */
+const REVIEW_BACKLOG = 20;
+
+export function shuffle(list, random = Math.random) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export function treatedChapters(pv, progress) {
+  return new Set(
+    pv.chapters
+      .filter(
+        (ch) =>
+          progress.marks[chapterMark(pv.id, ch.id)]?.doneAt ||
+          ch.sections.some((s) => progress.marks[sectionMark(s.section.id)]?.lessonAt) ||
+          ch.questionIds.some((id) => isSeen(progress.questions[id])),
+      )
+      .map((ch) => ch.id),
+  );
+}
+
+/** Erstes Kapitel des Pfads, das noch nicht abgeschlossen ist. */
+export function currentChapter(pv, progress) {
+  return pv.chapters.find((ch) => !progress.marks[chapterMark(pv.id, ch.id)]?.doneAt) ?? null;
+}
+
+/** Fällige Wiederholungen; ohne random am längsten fällige zuerst, sonst gemischt. */
+export function reviewQueue(pv, progress, { today = dayString(), chapters = null, random = null } = {}) {
+  const ids = pv.questionIds.filter((id) => isDue(progress.questions[id], today) && (!chapters || chapters.has(pv.chapterOf(id))));
+  if (random) return shuffle(ids, random);
+  return ids.sort((a, b) => progress.questions[a].due.localeCompare(progress.questions[b].due));
+}
+
+/** Zurückgestellte Rechenaufgaben in Pfadreihenfolge. */
+export function calcQueue(pv, progress) {
+  return pv.questionIds.filter((id) => progress.questions[id]?.deferred);
+}
+
+/** Schwachstellen: gesehene Fragen mit mindestens zwei Rückfällen oder noch nicht sicher. */
+export function weakQueue(pv, progress) {
+  return pv.questionIds
+    .filter((id) => {
+      const e = progress.questions[id];
+      return isSeen(e) && (e.lapses >= 2 || e.box < SURE_BOX);
+    })
+    .sort((a, b) => {
+      const ea = progress.questions[a];
+      const eb = progress.questions[b];
+      return ea.box - eb.box || eb.lapses - ea.lapses;
+    });
+}
+
+/** Freie Kapitelübung: je Abschnitt Lektion, dann Fragen (neue, fällige, dann nach Kasten). */
+export function chapterSteps(pv, progress, chapterId, today = dayString()) {
+  const ch = pv.chapter(chapterId);
+  if (!ch) return [];
+  const rank = (id) => {
+    const e = progress.questions[id];
+    if (!isSeen(e)) return -2;
+    if (isDue(e, today)) return -1;
+    return e.box;
+  };
+  return ch.sections.flatMap((s) => [
+    ...(s.showLesson ? [{ type: 'lesson', sectionId: s.section.id, chapterId }] : []),
+    ...s.questionIds
+      .map((id, i) => ({ id, i, r: rank(id) }))
+      .sort((a, b) => a.r - b.r || a.i - b.i)
+      .map(({ id }) => ({ type: 'question', id })),
+  ]);
+}
+
+/** Prüfungssimulation eines Teils: zufällige Fragen dieses Teils. */
+export function examQueue(pv, teil, size = 25, random = Math.random) {
+  return shuffle(pv.teilQuestionIds(teil), random).slice(0, size);
+}
+
+/**
+ * Nächster Schritt im Lernfluss.
+ * settings: { calcMode: 'sofort'|'kapitelende'|'gesammelt', newPerDay }
+ * state: { lastWasReview, ignoreLimit }
+ * Liefert { step, defer }; defer = Rechenaufgaben, die jetzt zurückgestellt werden (Modus „gesammelt“).
+ * step.type: 'question' (reason 'review'|'new'|'calc') | 'lesson' | 'summary' | 'limit' | 'done'
+ */
+export function nextLearnStep(pv, progress, settings, state = {}, today = dayString()) {
+  const defer = [];
+  const due = reviewQueue(pv, progress, { today, chapters: treatedChapters(pv, progress) });
+  const review = due.length ? { type: 'question', id: due[0], reason: 'review' } : null;
+  if (review && (!state.lastWasReview || due.length > REVIEW_BACKLOG)) return { step: review, defer };
+
+  const ch = currentChapter(pv, progress);
+  if (!ch) return { step: review ?? { type: 'done' }, defer };
+
+  const newToday = progress.activity[today]?.new ?? 0;
+  const limitReached = !state.ignoreLimit && newToday >= effectiveNewLimit(settings.newPerDay, due.length);
+  const limit = () => ({ step: review ?? { type: 'limit', newToday }, defer });
+  const open = (id) => !isSeen(progress.questions[id]) && !progress.questions[id]?.deferred;
+
+  for (const [i, s] of ch.sections.entries()) {
+    if (s.showLesson && !progress.marks[sectionMark(s.section.id)]?.lessonAt) {
+      if (limitReached) return limit();
+      return { step: { type: 'lesson', sectionId: s.section.id, chapterId: ch.id, first: i === 0 }, defer };
+    }
+    for (const id of s.questionIds) {
+      if (!open(id)) continue;
+      const q = pv.question(id);
+      if (q.isCalc && settings.calcMode === 'gesammelt') {
+        defer.push(id);
+        continue;
+      }
+      if (q.isCalc && settings.calcMode === 'kapitelende') continue;
+      if (limitReached) return limit();
+      return { step: { type: 'question', id, reason: 'new' }, defer };
+    }
+  }
+  if (settings.calcMode === 'kapitelende') {
+    const calc = ch.questionIds.find((id) => open(id) && pv.question(id).isCalc);
+    if (calc) {
+      if (limitReached) return limit();
+      return { step: { type: 'question', id: calc, reason: 'calc' }, defer };
+    }
+  }
+  return { step: review ?? { type: 'summary', chapterId: ch.id }, defer };
+}

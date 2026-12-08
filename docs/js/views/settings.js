@@ -1,0 +1,132 @@
+// Einstellungen: Lernpfad, Lernrhythmus, Werkzeuge, Synchronisation, Konto.
+import { formatTime, h } from '../dom.js';
+import { countStates, recommendedNewPerDay } from '../srs.js';
+import { pathChooser } from './onboarding.js';
+import { pageHeader } from './widgets.js';
+
+const TOGGLES = [
+  ['autoFormula', 'Formelsammlung automatisch öffnen', 'Bei Rechenaufgaben springt die Formelsammlung auf die passende Formel (auf dem Handy wird der Tab markiert).'],
+  ['formulaCards', 'Formel unter der Frage zeigen', 'Der passende Ausschnitt aus der Formelsammlung steht aufgeklappt unter der Frage.'],
+  ['compactNonCalc', 'Arbeitsplatz nur bei Rechenaufgaben (PC)', 'Bei anderen Fragen bleiben Formelsammlung, Rechner und Notizblock eingeklappt.'],
+  ['mobileSplit', 'Geteilte Ansicht (Handy)', 'Frage oben, Werkzeug unten: Das Werkzeug-Sheet bleibt bei Fragen halb offen.'],
+  ['notepadPerQuestion', 'Notizen je Frage merken', 'Der Notizblock speichert für jede Frage ein eigenes Blatt.'],
+  ['notepadClearOnNext', 'Notizblock beim Fragewechsel leeren', 'Gilt für das gemeinsame Blatt, wenn Notizen nicht je Frage gemerkt werden.'],
+];
+const CALC_MODES = [
+  ['sofort', 'sofort', 'Rechenaufgaben kommen im Lernfluss an ihrer Stelle.'],
+  ['kapitelende', 'am Kapitelende', 'Die Rechenaufgaben eines Kapitels kommen gesammelt als Rechenblock am Kapitelende (empfohlen).'],
+  ['gesammelt', 'gesammelt', 'Alle Rechenaufgaben werden zurückgestellt und im Modus „Rechenaufgaben“ bearbeitet.'],
+];
+
+function syncText(status) {
+  switch (status.state) {
+    case 'local':
+      return 'Kein Gist eingerichtet: Der Fortschritt bleibt auf diesem Gerät.';
+    case 'syncing':
+      return 'Synchronisiert gerade …';
+    case 'ok':
+      return `Zuletzt synchronisiert um ${formatTime(status.at)}.`;
+    default:
+      return `Letzter Versuch fehlgeschlagen (${status.message}). Neuer Versuch folgt automatisch.`;
+  }
+}
+
+export function renderSettings(main, ctx) {
+  const { store, user } = ctx;
+  const pv = ctx.pathView();
+
+  const toggles = TOGGLES.map(([name, label, hint]) =>
+    h(
+      'label',
+      { class: 'toggle' },
+      h('input', { type: 'checkbox', role: 'switch', checked: store.setting(name), onchange: (e) => store.setSetting(name, e.target.checked) }),
+      h('span', {}, h('strong', { text: label }), h('span', { class: 'muted small', text: hint })),
+    ),
+  );
+
+  const calcModes = h(
+    'fieldset',
+    { class: 'choices' },
+    h('legend', { text: 'Rechenaufgaben' }),
+    CALC_MODES.map(([value, label, hint]) =>
+      h(
+        'label',
+        { class: 'choice' },
+        h('input', { type: 'radio', name: 'calcMode', value, checked: store.setting('calcMode') === value, onchange: () => store.setSetting('calcMode', value) }),
+        h('span', {}, h('strong', { text: label }), h('span', { class: 'muted small', text: hint })),
+      ),
+    ),
+  );
+
+  const recommendation = h('span', { class: 'muted small' });
+  const updateRecommendation = () => {
+    const n = recommendedNewPerDay(countStates(pv.questionIds, store.progress.questions).new, store.setting('examDate'));
+    recommendation.textContent = n != null ? `Empfohlen für deinen Prüfungstermin: ${n} pro Tag.` : 'Ab mehr als 100 fälligen Wiederholungen gibt es weniger neue Fragen.';
+  };
+  updateRecommendation();
+
+  const numberField = h(
+    'label',
+    { class: 'field inline' },
+    'Neue Fragen pro Tag',
+    h('input', {
+      type: 'number',
+      min: '0',
+      max: '300',
+      step: '5',
+      inputmode: 'numeric',
+      value: String(store.setting('newPerDay')),
+      onchange: (e) => {
+        const n = Math.max(0, Math.min(300, Math.round(Number(e.target.value) || 0)));
+        e.target.value = String(n);
+        store.setSetting('newPerDay', n);
+      },
+    }),
+    recommendation,
+  );
+
+  const examField = h(
+    'label',
+    { class: 'field inline' },
+    'Prüfungstermin (optional)',
+    h('input', {
+      type: 'date',
+      value: store.setting('examDate') ?? '',
+      onchange: (e) => {
+        store.setSetting('examDate', e.target.value || null);
+        updateRecommendation();
+      },
+    }),
+    h('span', { class: 'muted small', text: 'Mit Termin kommt jede Frage in den letzten 14 Tagen vor der Prüfung mindestens einmal dran.' }),
+  );
+
+  const syncLine = h('p', { text: syncText(ctx.syncStatus) });
+  const onSync = (e) => {
+    syncLine.textContent = syncText(e.detail);
+  };
+  document.addEventListener('fla:sync', onSync);
+
+  main.append(
+    pageHeader('Einstellungen'),
+    h(
+      'section',
+      { class: 'card' },
+      h('h2', { text: 'Lernpfad' }),
+      pathChooser(ctx, (id) => {
+        store.setSetting('path', id);
+        location.hash = '#/';
+      }),
+    ),
+    h('section', { class: 'card' }, h('h2', { text: 'Lernrhythmus' }), numberField, examField, calcModes),
+    h('section', { class: 'card' }, h('h2', { text: 'Werkzeuge' }), ...toggles),
+    h(
+      'section',
+      { class: 'card' },
+      h('h2', { text: 'Synchronisation' }),
+      syncLine,
+      ctx.sync.enabled && h('button', { class: 'btn', type: 'button', text: 'Jetzt synchronisieren', onclick: () => ctx.sync.syncNow() }),
+    ),
+    h('section', { class: 'card' }, h('h2', { text: 'Konto' }), h('p', { text: `Angemeldet als ${user.name}.` }), h('button', { class: 'btn', type: 'button', text: 'Abmelden', onclick: () => ctx.logout() })),
+  );
+  return () => document.removeEventListener('fla:sync', onSync);
+}

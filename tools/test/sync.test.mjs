@@ -1,0 +1,87 @@
+// Sync gegen einen nachgebildeten Gist (fetch-Stub), ohne Netz.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createStore, emptyProgress } from '../../docs/js/store.js';
+import { createSync, progressFileName } from '../../docs/js/sync.js';
+
+const USER = 'a'.repeat(64);
+const FILE = progressFileName(USER);
+
+globalThis.document ??= { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+globalThis.window ??= { addEventListener() {}, removeEventListener() {} };
+
+function memoryStorage() {
+  const data = new Map();
+  return { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)) };
+}
+
+function fakeGist(initial, { truncate = false } = {}) {
+  const gist = { content: initial ? JSON.stringify(initial) : null, patches: 0, rawReads: 0 };
+  globalThis.fetch = async (url, opts = {}) => {
+    const json = (body, status = 200) => ({ ok: status < 300, status, json: async () => body });
+    if (url === 'https://gist.example/raw') {
+      gist.rawReads++;
+      return json(JSON.parse(gist.content));
+    }
+    assert.match(opts.headers.Authorization, /^Bearer tok$/);
+    if (opts.method === 'PATCH') {
+      gist.patches++;
+      gist.content = JSON.parse(opts.body).files[FILE].content;
+      return json({});
+    }
+    const files = gist.content
+      ? { [FILE]: truncate ? { truncated: true, content: gist.content.slice(0, 10), raw_url: 'https://gist.example/raw' } : { content: gist.content } }
+      : {};
+    return json({ files });
+  };
+  return gist;
+}
+
+test('Erster Sync legt die Datei an, zweiter schreibt nichts Unverändertes', async () => {
+  const gist = fakeGist(null);
+  const store = createStore(USER.slice(0, 16), memoryStorage());
+  store.recordAnswer('NB501', { correct: true }, 1000);
+  const statuses = [];
+  const sync = createSync({ gist: { token: 'tok', id: 'g1' }, userId: USER, store, onStatus: (s) => statuses.push(s.state) });
+  await sync.syncNow();
+  assert.equal(gist.patches, 1);
+  assert.equal(JSON.parse(gist.content).questions.NB501.box, 1);
+  await sync.syncNow();
+  assert.equal(gist.patches, 1);
+  assert.deepEqual(statuses, ['syncing', 'ok', 'syncing', 'ok']);
+  sync.stop();
+});
+
+test('Fremdstand wird zusammengeführt, gekürzte Datei über raw_url gelesen', async () => {
+  const remote = emptyProgress();
+  remote.questions.BB201 = { box: 3, seen: 3, due: '2030-01-01', updatedAt: 5000 };
+  remote.questions.NB501 = { box: 5, seen: 5, due: '2030-01-01', updatedAt: 1 };
+  const gist = fakeGist(remote, { truncate: true });
+  const store = createStore('x', memoryStorage());
+  store.recordAnswer('NB501', { correct: false }, 2000);
+  const sync = createSync({ gist: { token: 'tok', id: 'g1' }, userId: USER, store });
+  await sync.syncNow();
+  assert.equal(gist.rawReads, 1);
+  assert.equal(store.entry('BB201').box, 3, 'vom anderen Gerät übernommen');
+  assert.equal(store.entry('NB501').box, 1, 'lokal neuer gewinnt');
+  assert.equal(JSON.parse(gist.content).questions.BB201.box, 3);
+  assert.equal(gist.patches, 1);
+  sync.stop();
+});
+
+test('Ohne Gist-Konfiguration nur lokal; Netzfehler werden gemeldet', async () => {
+  const states = [];
+  const local = createSync({ gist: null, userId: USER, store: createStore('y', memoryStorage()), onStatus: (s) => states.push(s.state) });
+  assert.equal(local.enabled, false);
+  assert.deepEqual(states, ['local']);
+
+  globalThis.fetch = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  globalThis.navigator ??= { onLine: true };
+  const seen = [];
+  const sync = createSync({ gist: { token: 'tok', id: 'g1' }, userId: USER, store: createStore('z', memoryStorage()), onStatus: (s) => seen.push(s) });
+  await sync.syncNow();
+  assert.equal(seen.at(-1).state, 'error');
+  sync.stop();
+});

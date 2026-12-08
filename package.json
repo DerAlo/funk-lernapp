@@ -1,0 +1,11 @@
+{
+  "name": "funk-lernapp",
+  "private": true,
+  "type": "module",
+  "description": "Private Lern-Web-App für die Amateurfunkprüfung Klasse A",
+  "scripts": {
+    "test": "node --test \"tools/test/*.test.mjs\"",
+    "build": "node tools/build-content.mjs",
+    "serve": "python3 -m http.server 8123 --directory docs"
+  }
+}

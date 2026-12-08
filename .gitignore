@@ -1,0 +1,9 @@
+quellen/
+inventar/
+build/
+node_modules/
+tools/secrets.json
+tools/gist-token.txt
+tools/kuration/
+.DS_Store
+STAND.md
