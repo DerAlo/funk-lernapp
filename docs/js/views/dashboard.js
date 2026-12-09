@@ -26,6 +26,25 @@ function trend(history, pathId, current, today) {
   return { values: [...values, current], yesterday: last };
 }
 
+/** Kurze Erklärung der Zustände (ausführlich im Lernplan unter „Wann sitzt eine Frage?“). */
+function stateLegend() {
+  const item = (term, text) => h('li', {}, h('strong', { text: term }), ` ${text}`);
+  return h(
+    'details',
+    { class: 'info' },
+    h('summary', { text: 'Was heißt gesehen, sicher, Schwachstelle?' }),
+    h(
+      'ul',
+      {},
+      item('gesehen:', 'mindestens einmal beantwortet.'),
+      item('sicher:', 'Stufe 4 von 4. Dreimal ohne Hilfe richtig an verschiedenen Tagen mit wachsendem Abstand (beim ersten Mal, nach 3 Tagen, nach einer Woche). Falsch setzt auf Stufe 1 zurück.'),
+      item('Schwachstelle:', 'letzte Antwort falsch oder mit Hilfe/geraten. Einmal ohne Hilfe richtig, und sie ist raus.'),
+      item('Zusatzübung:', 'Richtig vor dem Wiederholungstag (Schwachstellen, Kapitel frei, Fehler-Schleife) übt, ändert die Stufe aber nicht.'),
+    ),
+    h('p', { class: 'small' }, h('a', { href: '#/lernplan/wann-sitzt', text: 'Genaue Regeln im Lernplan' })),
+  );
+}
+
 export function renderDashboard(main, ctx) {
   const { store } = ctx;
   const pv = ctx.pathView();
@@ -51,6 +70,7 @@ export function renderDashboard(main, ctx) {
     h('p', { class: 'eyebrow' }, pv.title, ' · ', h('a', { href: '#/einstellungen', text: 'ändern' })),
     h('p', { class: 'progress-big' }, h('strong', { text: percent(m.value, m.value > 0 && m.value < 0.1 ? 1 : 0) }), h('span', { class: `delta${delta > 0 ? ' up' : ''}`, text: `heute ${delta >= 0 ? '+' : '−'}${percent(Math.abs(delta), 1)}` })),
     h('p', { class: 'muted small', text: `gesehen ${percent(m.seen)} · sicher ${percent(m.sure)} · Lernserie ${days} ${days === 1 ? 'Tag' : 'Tage'}` }),
+    stateLegend(),
     values.some((v) => v > 0) ? trendChart(values, `Fortschritt der letzten ${TREND_DAYS} Tage`) : h('p', { class: 'muted small', text: 'Der Verlauf der letzten 30 Tage erscheint ab der ersten Antwort.' }),
     examDate &&
       h(

@@ -1,6 +1,7 @@
 // Einstellungen: Lernpfad, Lernrhythmus, Werkzeuge, Synchronisation, Konto.
 import { formatTime, h } from '../dom.js';
 import { countStates, recommendedNewPerDay } from '../srs.js';
+import { backupSection, passwordForm } from './backup.js';
 import { pathChooser } from './onboarding.js';
 import { pageHeader } from './widgets.js';
 
@@ -26,6 +27,8 @@ function syncText(status) {
       return 'Synchronisiert gerade …';
     case 'ok':
       return `Zuletzt synchronisiert um ${formatTime(status.at)}.`;
+    case 'offline':
+      return `Offline: Der Fortschritt bleibt auf diesem Gerät und wird abgeglichen, sobald wieder Netz da ist.${status.lastOk ? ` Zuletzt synchronisiert um ${formatTime(status.lastOk)}.` : ''}`;
     default:
       return `Letzter Versuch fehlgeschlagen (${status.message}). Neuer Versuch folgt automatisch.`;
   }
@@ -126,7 +129,15 @@ export function renderSettings(main, ctx) {
       syncLine,
       ctx.sync.enabled && h('button', { class: 'btn', type: 'button', text: 'Jetzt synchronisieren', onclick: () => ctx.sync.syncNow() }),
     ),
-    h('section', { class: 'card' }, h('h2', { text: 'Konto' }), h('p', { text: `Angemeldet als ${user.name}.` }), h('button', { class: 'btn', type: 'button', text: 'Abmelden', onclick: () => ctx.logout() })),
+    backupSection(ctx),
+    h(
+      'section',
+      { class: 'card' },
+      h('h2', { text: 'Konto' }),
+      h('p', { text: `Angemeldet als ${user.name}.` }),
+      h('button', { class: 'btn', type: 'button', text: 'Abmelden', onclick: () => ctx.logout() }),
+      passwordForm(ctx),
+    ),
   );
   return () => document.removeEventListener('fla:sync', onSync);
 }

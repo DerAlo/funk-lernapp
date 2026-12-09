@@ -47,5 +47,5 @@ export function loadSecrets() {
     throw new Error(`${paths.secrets} fehlt. Vorlage: tools/secrets.example.json kopieren und anpassen.`);
   }
   const secrets = readJson(paths.secrets);
-  return { users: secrets.users ?? [], gist: secrets.gist ?? null };
+  return { users: secrets.users ?? [], gist: secrets.gist ?? null, invite: secrets.invite ?? null };
 }

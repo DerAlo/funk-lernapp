@@ -6,20 +6,34 @@ import { loadFormelIndex } from './fsindex.js';
 const MARGIN = 8; // PDF-Punkte Rand um die Formel
 const MAX_SCALE = 2.6; // höchstens so viele CSS-Pixel je PDF-Punkt
 
-const pct = (x) => `${x * 100}%`;
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
+function svg(tag, attrs) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) el.setAttribute(k, String(v));
+  return el;
+}
+
+/**
+ * Ausschnitt als SVG mit viewBox = Formel-Box (+ Rand) in PDF-Punkten: Seite und Markierung liegen im selben
+ * Koordinatensystem, die Skalierung macht der Browser. (Früher: <img> mit Prozent-Versatz in einem Kasten mit
+ * aspect-ratio. Der 1-px-Rahmen verkürzte dort die Höhe anders als die Breite, die Formel rutschte nach unten.)
+ */
 function crop(page, f, teilformel) {
   const [x0, y0, x1, y1] = [f.bbox[0] - MARGIN, f.bbox[1] - MARGIN, f.bbox[2] + MARGIN, f.bbox[3] + MARGIN];
   const bw = x1 - x0;
   const bh = y1 - y0;
-  const box = (b) => `left:${pct((b[0] - x0) / bw)};top:${pct((b[1] - y0) / bh)};width:${pct((b[2] - b[0]) / bw)};height:${pct((b[3] - b[1]) / bh)}`;
   const part = teilformel != null ? f.teil?.[teilformel] : null;
-  return h(
-    'div',
-    { class: 'fs-crop', style: `aspect-ratio:${bw} / ${bh};max-width:${Math.round(bw * MAX_SCALE)}px` },
-    h('img', { src: page.src, alt: f.title ?? 'Formel', style: `width:${pct(page.w / bw)};left:${pct(-x0 / bw)};top:${pct(-y0 / bh)}` }),
-    part && h('span', { class: 'fs-crop-mark', style: box(part) }),
-  );
+  const el = svg('svg', {
+    class: 'fs-crop',
+    viewBox: `${x0} ${y0} ${bw} ${bh}`,
+    role: 'img',
+    'aria-label': f.title ?? 'Formel',
+    style: `aspect-ratio:${bw} / ${bh};max-width:${Math.round(bw * MAX_SCALE)}px`,
+  });
+  el.append(svg('image', { href: page.src, x: 0, y: 0, width: page.w, height: page.h, preserveAspectRatio: 'none' }));
+  if (part) el.append(svg('rect', { class: 'fs-crop-mark', x: part[0], y: part[1], width: part[2] - part[0], height: part[3] - part[1], rx: 1.5 }));
+  return el;
 }
 
 /** Karte(n) für die Formeln einer Frage; lädt den Index bei Bedarf nach. open: aufgeklappt. */

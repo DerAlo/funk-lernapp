@@ -1,7 +1,7 @@
 // Lernfortschritt eines Nutzers: lokal in localStorage, zusammenführbar mit anderen Geräten.
 //
 // Format (so auch im Gist):
-// { version: 2,
+// { version: 3,   (3: Kasten steigt nur bei fälligen Fragen; ältere Stände migriert normalizeProgress)
 //   questions: { <id>: srs-Eintrag mit updatedAt },
 //   settings:  { <name>: { value, updatedAt } },
 //   marks:     { 's:<abschnitt>': { lessonAt, updatedAt }, 'c:<pfad>:<kapitel>': { doneAt, updatedAt } },
@@ -10,7 +10,7 @@
 //   exams:     { <Teil>: [{ at, right, total }] },
 //   feedback:  [{ qid, kind, text, at, contentVersion }],   Meldungen zu Inhalten
 //   notes:     { <id>: { text, updatedAt } } }             eigene Notizen je Frage
-import { applyAnswer, dayString, isSeen, newEntry } from './srs.js';
+import { applyAnswer, dayString, isSeen, migrateEntryV3, newEntry } from './srs.js';
 
 export const DEFAULT_SETTINGS = {
   path: null, // gewählter Lernpfad (null = Onboarding zeigen)
@@ -25,9 +25,12 @@ export const DEFAULT_SETTINGS = {
   notepadClearOnNext: true,
 };
 const EXAMS_KEPT = 20;
+export const BACKUPS_KEPT = 3; // je Art: automatische (vor Sync) und gezielte (vor Import/Wiederherstellen)
+
+export const PROGRESS_VERSION = 3;
 
 export function emptyProgress() {
-  return { version: 2, questions: {}, settings: {}, marks: {}, activity: {}, history: {}, exams: {}, feedback: [], notes: {} };
+  return { version: PROGRESS_VERSION, questions: {}, settings: {}, marks: {}, activity: {}, history: {}, exams: {}, feedback: [], notes: {} };
 }
 
 function newerWins(a = {}, b = {}) {
@@ -64,7 +67,7 @@ function mergeFeedback(a = [], b = []) {
 /** Führt zwei Fortschrittsstände zusammen: je Eintrag gewinnt der neuere (updatedAt). */
 export function mergeProgress(a, b) {
   return {
-    version: 2,
+    version: PROGRESS_VERSION,
     questions: newerWins(a.questions, b.questions),
     settings: newerWins(a.settings, b.settings),
     marks: newerWins(a.marks, b.marks),
@@ -76,12 +79,32 @@ export function mergeProgress(a, b) {
   };
 }
 
-export function normalizeProgress(p) {
-  return mergeProgress(emptyProgress(), p ?? {});
+/** Bringt einen Stand (lokal, Gist, Sicherung) auf das aktuelle Format; ältere Versionen werden migriert. */
+export function normalizeProgress(p, today = dayString()) {
+  let src = p ?? {};
+  if (p && typeof p.version === 'number' && p.version < 3 && p.questions) {
+    src = { ...p, questions: Object.fromEntries(Object.entries(p.questions).map(([id, e]) => [id, migrateEntryV3(e, today)])) };
+  }
+  return mergeProgress(emptyProgress(), src);
+}
+
+/**
+ * Hängt eine Notfallkopie an (neueste zuletzt) und überspringt Doppelte. Behalten werden je `kept`
+ * automatische (reason 'sync') und gezielte Kopien, damit häufige Syncs die gezielten nicht verdrängen.
+ */
+export function addBackup(list, progress, { at = Date.now(), reason = 'sync', kept = BACKUPS_KEPT } = {}) {
+  const json = JSON.stringify(progress);
+  const prev = Array.isArray(list) ? list : [];
+  if (prev.length && JSON.stringify(prev.at(-1).progress) === json) return prev;
+  const all = [...prev, { at, reason, progress: JSON.parse(json) }];
+  const auto = all.filter((b) => b.reason === 'sync').slice(-kept);
+  const manual = all.filter((b) => b.reason !== 'sync').slice(-kept);
+  return all.filter((b) => auto.includes(b) || manual.includes(b));
 }
 
 export function createStore(userKey, storage = globalThis.localStorage) {
   const key = `fla.progress.${userKey}`;
+  const backupKey = `fla.backup.${userKey}`; // Notfallkopien vor Sync-Schreiben, Import und Wiederherstellen
   const listeners = new Set();
   let progress = emptyProgress();
   try {
@@ -148,6 +171,23 @@ export function createStore(userKey, storage = globalThis.localStorage) {
     setNote(id, text, now = Date.now()) {
       progress.notes[id] = { text, updatedAt: now };
       commit('note');
+    },
+    /** Lokale Notfallkopien, älteste zuerst: [{ at, reason, progress }]. */
+    backups() {
+      try {
+        const list = JSON.parse(storage.getItem(backupKey) ?? '[]');
+        return Array.isArray(list) ? list : [];
+      } catch {
+        return [];
+      }
+    },
+    /** Legt den aktuellen Stand als Notfallkopie ab (vor Sync-Schreiben, Import, Wiederherstellen). */
+    saveBackup(reason = 'sync', now = Date.now()) {
+      try {
+        storage.setItem(backupKey, JSON.stringify(addBackup(this.backups(), progress, { at: now, reason })));
+      } catch (err) {
+        console.warn('Notfallkopie konnte nicht gespeichert werden', err);
+      }
     },
     /** Übernimmt einen zusammengeführten Stand (Sync). */
     replace(next) {

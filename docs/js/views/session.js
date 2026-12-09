@@ -2,10 +2,11 @@
 // learn: Lernpfad (flow.nextLearnStep); review/calc/weak/chapter/practice: feste Schrittliste; exam: Teilsimulation.
 import { EXAM, TEILE } from '../content.js';
 import { clear, h } from '../dom.js';
-import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, weakQueue } from '../flow.js';
+import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, sectionFormulas, weakQueue } from '../flow.js';
+import { formulaCards } from '../formula-cards.js';
 import { mdInline, mdToHtml } from '../md.js';
 import { chapterMark, sectionMark } from '../store.js';
-import { countStates, mastery } from '../srs.js';
+import { countStates, dayString, mastery, stageInfo, stageText } from '../srs.js';
 import { renderQuestion } from './question.js';
 import { pageHeader, stackBar } from './widgets.js';
 
@@ -112,8 +113,11 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
   function showLesson({ sectionId, chapterId: chId, first }) {
     const s = ctx.content.section(sectionId);
     const ch = pv.chapter(chId ?? pv.chapterOf(s.questionIds?.[0]));
-    const count = ch?.sections.find((x) => x.section.id === sectionId)?.questionIds.length ?? 0;
-    tools.attach(null);
+    const ids = ch?.sections.find((x) => x.section.id === sectionId)?.questionIds ?? s.questionIds ?? [];
+    const count = ids.length;
+    // Formeln des Abschnitts: Vereinigung der Formeln seiner Fragen; der Arbeitsplatz springt zur ersten.
+    const formulas = sectionFormulas(ids.map((id) => pv.question(id) ?? ctx.content.question(id)));
+    tools.attach(null, { formulas });
     status.textContent = ch ? ch.title : '';
     show(
       h(
@@ -124,6 +128,7 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
         h('h2', { text: s.title }),
         s.lernhinweis && h('div', { class: 'lernhinweis', html: mdToHtml(s.lernhinweis) }),
         s.lessonHtml && h('div', { class: 'prose', html: s.lessonHtml }),
+        formulas.length > 0 && formulaCards(formulas, tools, store.setting('formulaCards')),
         (s.kernpunkte?.length > 0 || s.merkhilfen?.length > 0) &&
           h(
             'section',
@@ -180,9 +185,11 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
       onAnswer: (r) => {
         answered += 1;
         if (!isRetry) results.push({ id, correct: r.correct });
-        if (mode === 'exam') return;
+        if (mode === 'exam') return null;
+        const before = store.entry(id) ?? {};
         store.recordAnswer(id, { ...r, retry: isRetry }, { snapshot });
         if (!r.correct) retries.push({ id, after: answered + 3 + Math.floor(Math.random() * 4) });
+        return stageText(stageInfo(before, store.entry(id), dayString()));
       },
       onNext: () => {
         lastWasReview = reason === 'review';

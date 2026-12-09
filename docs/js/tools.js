@@ -34,6 +34,7 @@ export function createTools(aside, ctx) {
   const tools = new Map();
   let active = 'calc'; // Tab auf dem Handy
   let question = null;
+  let attached = null; // Schlüssel der angezeigten Frage oder Lektion
 
   // ---- Aufbau ----
 
@@ -202,26 +203,33 @@ export function createTools(aside, ctx) {
   setSheet('closed');
 
   return {
-    /** Zeigt die Werkzeuge für eine Frage (oder null, z. B. bei Lektionen). */
-    attach(q) {
-      const changed = q?.id !== question?.id;
+    /**
+     * Zeigt die Werkzeuge für eine Frage oder ohne Frage (q = null, z. B. Lektion).
+     * formulas: Formeln einer Lektion ([{ fs_id, teilformel }]); die Formelsammlung springt dann zur ersten.
+     */
+    attach(q, { formulas = null } = {}) {
+      const refs = q ? q.formulas : formulas ?? [];
+      const key = q ? `q:${q.id}` : refs.length ? `l:${refs.map((r) => r.fs_id).join(',')}` : null;
+      const changed = key !== attached;
+      attached = key;
       question = q;
       aside.hidden = false;
       mainSplit.hidden = false;
       document.body.classList.add('with-tools');
       if (!changed) return;
       for (const t of tools.values()) t.api?.onQuestion?.(q);
-      const calcQuestion = !!q?.isCalc;
-      setCompact(!calcQuestion && ctx.store.setting('compactNonCalc'));
+      const showFormulas = refs.length > 0 && ctx.store.setting('autoFormula') && (!!q?.isCalc || !q);
+      setCompact(!(q?.isCalc || showFormulas) && ctx.store.setting('compactNonCalc'));
       if (!WIDE.matches && ctx.store.setting('mobileSplit') && aside.dataset.sheet === 'closed') showTab(active, 'half');
-      if (calcQuestion && q.formulas.length && ctx.store.setting('autoFormula')) {
-        tool('formulas').openFormula(q.formulas);
+      if (showFormulas) {
+        tool('formulas').openFormula(refs);
         // Auf dem Handy würde das Sheet die Frage verdecken: dort den Tab nur markieren.
         if (!WIDE.matches) tools.get('formulas').tab.classList.add('has-news');
       }
     },
     detach() {
       question = null;
+      attached = null;
       aside.hidden = true;
       mainSplit.hidden = true;
       setSheet('closed');

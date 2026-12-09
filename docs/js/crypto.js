@@ -3,12 +3,16 @@
 // Formate:
 // - Blob (content.enc, config.enc): Byte 0 = Formatversion (1), Bytes 1..12 = IV,
 //   Rest = AES-256-GCM-Chiffrat inkl. 16-Byte-Tag. Klartext = gzip(JSON, UTF-8).
-// - users.json: { version, users: { <sha256(name klein)>: { salt, iterations, iv, wrappedKey } } }
+// - users.json: { version, users: { <sha256(name klein)>: { salt, iterations, iv, wrappedKey } },
+//                 invite: { salt, iterations, iv, wrappedKey }   K mit dem Einladungscode gewrappt (optional)
+//                 registry: <Gist-ID>, registryOwner: <GitHub-Login> }   Selbstregistrierte Nutzer (optional)
 //   wrappedKey = AES-GCM(PBKDF2-SHA256(passwort, salt, iterations), K); alles Base64.
+// - users-registry.json im Gist: { version, users: { <sha256(name klein)>: { salt, iterations, iv, wrappedKey, updatedAt } } }
 
 const subtle = globalThis.crypto.subtle;
 const BLOB_VERSION = 1;
 const IV_BYTES = 12;
+export const ITERATIONS = 600000;
 
 export function base64ToBytes(b64) {
   const bin = atob(b64);
@@ -43,8 +47,17 @@ async function derivePasswordKey(password, salt, iterations) {
     base,
     { name: 'AES-GCM', length: 256 },
     false,
-    ['decrypt'],
+    ['encrypt', 'decrypt'],
   );
+}
+
+/** Packt K (Rohbytes) mit einem Passwort ein; Gegenstück zu wrapContentKey in tools/lib/pack.mjs. */
+export async function wrapContentKey(rawKey, password, iterations = ITERATIONS) {
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const kek = await derivePasswordKey(password, salt, iterations);
+  const wrapped = await subtle.encrypt({ name: 'AES-GCM', iv }, kek, rawKey);
+  return { salt: bytesToBase64(salt), iterations, iv: bytesToBase64(iv), wrappedKey: bytesToBase64(new Uint8Array(wrapped)) };
 }
 
 /** Entpackt den Inhaltsschlüssel K (Rohbytes). Wirft bei falschem Passwort. */

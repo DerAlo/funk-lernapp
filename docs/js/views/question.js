@@ -132,7 +132,8 @@ function feedbackMenu(q, ctx) {
 
 /**
  * Baut die Fragekarte.
- * opts: exam (ohne Rückmeldung), label (Zusatzetikett), onAnswer({correct, assisted}), onNext(), onDefer(), onSkip()
+ * opts: exam (ohne Rückmeldung), label (Zusatzetikett), onAnswer({correct, assisted}) → optional Stufen-Text,
+ *       onNext(), onDefer(), onSkip()
  */
 export function renderQuestion(q, ctx, { exam = false, label, onAnswer, onNext, onDefer, onSkip }) {
   const { content, tools } = ctx;
@@ -194,7 +195,7 @@ export function renderQuestion(q, ctx, { exam = false, label, onAnswer, onNext, 
     answered = true;
     const correctPos = order.indexOf(0);
     const correct = pos === correctPos;
-    onAnswer({ correct, assisted: assisted || guessed.checked });
+    const stage = onAnswer({ correct, assisted: assisted || guessed.checked });
     if (exam) return onNext();
 
     answerButtons.forEach((b, i) => {
@@ -207,6 +208,7 @@ export function renderQuestion(q, ctx, { exam = false, label, onAnswer, onNext, 
     feedback.hidden = false;
     feedback.className = `feedback ${correct ? 'ok' : 'bad'}`;
     feedback.textContent = correct ? 'Richtig.' : `Leider falsch. Richtig ist ${LETTERS[correctPos]}. Die Frage kommt gleich noch einmal.`;
+    if (stage) feedback.append(h('span', { class: 'srs-stage', text: stage }));
     explain.hidden = false;
     explain.append(...explanationBlocks(q, ctx).filter(Boolean));
     nextRow.hidden = false;

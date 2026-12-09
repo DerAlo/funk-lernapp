@@ -3,9 +3,21 @@ import { h, setHtml } from '../dom.js';
 import { mdToHtml } from '../md.js';
 import { pageHeader } from './widgets.js';
 
-export function renderLernplan(main, ctx) {
+const slug = (text) =>
+  text
+    .toLowerCase()
+    .replace(/[äöüß]/g, (c) => ({ ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' })[c])
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+/** Lernplan; anchor (z. B. „regeln“) springt zum ersten Abschnitt, dessen Überschrift-Kennung damit beginnt oder ihn enthält. */
+export function renderLernplan(main, ctx, anchor = '') {
   const text = ctx.content.lernplanMd.replace(/^#\s+.*\n/, ''); // Titel steht schon in der Kopfzeile der Seite
-  main.append(pageHeader('Lernplan'), setHtml(h('article', { class: 'card prose' }), mdToHtml(text)));
+  const article = setHtml(h('article', { class: 'card prose' }), mdToHtml(text));
+  for (const el of article.querySelectorAll('h2, h3')) el.id ||= slug(el.textContent);
+  main.append(pageHeader('Lernplan'), article);
+  const target = anchor && [...article.querySelectorAll('h2, h3')].find((el) => el.id.includes(slug(anchor)));
+  if (target) requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
 }
 
 export function renderAbout(main, ctx) {

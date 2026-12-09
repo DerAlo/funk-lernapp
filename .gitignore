@@ -7,3 +7,6 @@ tools/gist-token.txt
 tools/kuration/
 .DS_Store
 STAND.md
+tools/deploy-watch.sh
+tools/assemble.py
+tools/assemble_lib/

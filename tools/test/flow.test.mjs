@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createContent } from '../../docs/js/content.js';
-import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, weakQueue } from '../../docs/js/flow.js';
+import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, sectionFormulas, weakQueue } from '../../docs/js/flow.js';
 import { chapterMark, emptyProgress, sectionMark } from '../../docs/js/store.js';
 
 const TODAY = '2026-12-08';
@@ -85,13 +85,13 @@ test('Lernfluss: Wiederholungen eingestreut, Tageslimit', () => {
 
 test('Wiederholen, Rechenaufgaben, Schwachstellen, Kapitelübung, Simulation', () => {
   const p = emptyProgress();
-  p.questions.n1 = seen(1, '2026-12-01', { lapses: 2 });
+  p.questions.n1 = seen(1, '2026-12-01', { lapses: 1, lastAnswer: { at: 1, correct: false, assisted: false } });
   p.questions.n2 = { deferred: true, updatedAt: 1 };
-  p.questions.n4 = seen(4, '2027-01-01', { lapses: 2 });
-  p.questions.b1 = seen(5, '2027-01-01');
+  p.questions.n4 = seen(4, '2027-01-01', { lapses: 2, lastAnswer: { at: 1, correct: true, assisted: true } });
+  p.questions.b1 = seen(5, '2027-01-01', { lapses: 3, lastAnswer: { at: 1, correct: true, assisted: false } });
   assert.deepEqual(reviewQueue(N, p, { today: TODAY }), ['n1']);
   assert.deepEqual(calcQueue(N, p), ['n2']);
-  assert.deepEqual(weakQueue(N, p), ['n1', 'n4']);
+  assert.deepEqual(weakQueue(N, p), ['n4', 'n1'], 'falsch oder mit Hilfe; häufigste Rückfälle zuerst; b1 zuletzt richtig ohne Hilfe');
   assert.deepEqual(
     chapterSteps(N, p, 'k1', TODAY).map((s) => s.sectionId ?? s.id),
     ['s1', 'n2', 'n1', 's2', 'n3c', 'n4'],
@@ -99,4 +99,30 @@ test('Wiederholen, Rechenaufgaben, Schwachstellen, Kapitelübung, Simulation', (
   const exam = examQueue(N, 'N', 25);
   assert.equal(exam.length, 4);
   assert.equal(new Set(exam).size, 4);
+});
+
+test('Schwachstellen: eine richtige Antwort ohne Hilfe nimmt die Frage heraus', () => {
+  const p = emptyProgress();
+  p.questions.n1 = seen(1, '2026-12-09', { lapses: 1, wrong: 1, lastAnswer: { at: 1, correct: false, assisted: false } });
+  p.questions.n4 = seen(1, '2026-12-09', { lapses: 1, wrong: 2, lastAnswer: { at: 1, correct: false, assisted: false } });
+  assert.deepEqual(weakQueue(N, p), ['n4', 'n1'], 'gleich viele Rückfälle: mehr Fehler zuerst');
+  p.questions.n4 = { ...p.questions.n4, lastAnswer: { at: 2, correct: true, assisted: false } };
+  assert.deepEqual(weakQueue(N, p), ['n1']);
+});
+
+test('Formeln eines Abschnitts: Vereinigung, häufigste zuerst, Teilformel nur wenn eindeutig', () => {
+  const qs = [
+    { formulas: [{ fs_id: 'A', teilformel: 0 }] },
+    { formulas: [{ fs_id: 'B', teilformel: null }, { fs_id: 'C', teilformel: 1 }] },
+    { formulas: [{ fs_id: 'C', teilformel: 1 }, { fs_id: 'A', teilformel: 2 }] },
+    { formulas: [{ fs_id: 'C', teilformel: 1 }] },
+    { formulas: [] },
+    undefined,
+  ];
+  assert.deepEqual(sectionFormulas(qs), [
+    { fs_id: 'C', teilformel: 1 },
+    { fs_id: 'A', teilformel: null },
+    { fs_id: 'B', teilformel: null },
+  ]);
+  assert.deepEqual(sectionFormulas([]), []);
 });

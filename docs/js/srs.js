@@ -47,26 +47,76 @@ export function nextDue(today, box, examDate = null, spread = 0) {
 
 /**
  * Wertet eine Antwort aus und liefert einen neuen Eintrag.
+ * Der Kasten steigt nur, wenn die Frage neu oder fällig ist (due <= heute). Richtig vor der Fälligkeit
+ * (Zusatzübung: Schwachstellen, Kapitelwahl, Wiederholung am selben Tag) lässt Kasten und Fälligkeit stehen.
+ * Neue Frage beim ersten Mal ohne Hilfe richtig: gleich Kasten 2 (nächste Wiederholung nach 3 Tagen).
+ * Sicher (Kasten 4) heißt damit: dreimal ohne Hilfe richtig an verschiedenen Tagen (erste Antwort, nach 3, nach 7 Tagen).
  * assisted: Hilfe genutzt oder geraten → höchstens Kasten 1.
  * retry: Wiederholung in der Fehler-Schleife derselben Sitzung → zählt nicht erneut als Rückfall.
  */
 export function applyAnswer(entry, { correct, assisted = false, retry = false }, now = Date.now(), examDate = null) {
   const e = { ...newEntry(), ...entry };
+  const today = dayString(now);
+  const fresh = !isSeen(e);
+  const due = fresh || !e.due || e.due <= today;
   e.seen += 1;
-  if (correct) {
-    e.correct += 1;
-    e.box = Math.min(MAX_BOX, e.box + 1);
-    if (assisted || retry) e.box = Math.min(e.box, 1);
-  } else {
-    e.wrong += 1;
-    if (!retry) e.lapses += 1;
-    e.box = 1;
+  if (correct) e.correct += 1;
+  else e.wrong += 1;
+  if (!correct && !retry) e.lapses += 1;
+
+  let box = e.box;
+  if (!correct || assisted || retry) box = 1; // falsch, mit Hilfe/geraten oder Fehler-Schleife
+  else if (fresh) box = 2;
+  else if (due) box = Math.min(MAX_BOX, e.box + 1);
+  // Neu planen, wenn sich der Kasten ändert oder die Frage dran war; sonst (Zusatzübung) bleibt alles.
+  if (!correct || due || box !== e.box) {
+    e.box = box;
+    e.due = nextDue(today, box, examDate, now / 1000);
   }
-  e.due = nextDue(dayString(now), e.box, examDate, now / 1000);
   e.lastAnswer = { at: now, correct, assisted };
   e.deferred = false;
   e.updatedAt = now;
   return e;
+}
+
+/**
+ * Stand einer Frage für die Anzeige nach einer Antwort.
+ * Liefert { stage (0..4), sure, inDays (bis zur nächsten Wiederholung), extra (richtig, aber Zusatzübung) }.
+ */
+export function stageInfo(before, after, today = dayString()) {
+  const stage = Math.min(after.box, SURE_BOX);
+  const inDays = after.due ? Math.max(0, daysBetween(today, after.due)) : null;
+  const a = after.lastAnswer ?? {};
+  const extra = !!(a.correct && !a.assisted && isSeen(before) && before.box === after.box && before.due === after.due);
+  return { stage, sure: after.box >= SURE_BOX, inDays, extra };
+}
+
+/** Kurztext nach einer Antwort: „Stufe 2 von 4 bis sicher · nächste Wiederholung in 3 Tagen“ bzw. „sicher ✓ …“. */
+export function stageText(info) {
+  const when = info.inDays == null ? '' : info.inDays === 0 ? 'heute' : info.inDays === 1 ? 'morgen' : `in ${info.inDays} Tagen`;
+  const head = info.sure ? 'sicher ✓' : `Stufe ${info.stage} von ${SURE_BOX} bis sicher`;
+  const next = when ? ` · nächste Wiederholung ${when}` : '';
+  return `${head}${next}${info.extra ? ' · Zusatzübung: Die Stufe steigt erst, wenn die Frage fällig ist.' : ''}`;
+}
+
+/**
+ * Schwachstelle: letzte Antwort falsch oder mit Hilfe/geraten. Eine richtige Antwort ohne Hilfe nimmt die Frage heraus.
+ */
+export function isWeak(entry) {
+  const a = entry?.lastAnswer;
+  return isSeen(entry) && !!a && (!a.correct || !!a.assisted);
+}
+
+/**
+ * Einmalige Umstellung auf die Regeln ab Fortschritt-Version 3: Bisher stieg der Kasten bei jeder richtigen
+ * Antwort, auch mehrfach am selben Tag. Kästen über 2 werden auf 2 gekappt, fällig dann am letzten Antworttag
+ * + 3 Tage (frühestens heute). updatedAt bleibt, damit alle Geräte dasselbe Ergebnis erhalten.
+ */
+export function migrateEntryV3(entry, today = dayString()) {
+  if (!entry || !(entry.box > 2)) return entry;
+  const at = entry.lastAnswer?.at ?? entry.updatedAt;
+  const due = at ? addDays(dayString(at), INTERVAL_DAYS[2]) : today;
+  return { ...entry, box: 2, due: due < today ? today : due };
 }
 
 export function isSeen(entry) {

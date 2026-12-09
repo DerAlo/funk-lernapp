@@ -44,12 +44,17 @@ test('Base64-Helfer: Rundreise auch für große Daten', () => {
   assert.equal(browser.bytesToBase64(bytes), Buffer.from(bytes).toString('base64'));
 });
 
-test('Gebautes Paket in docs/data lässt sich mit test/test öffnen (600000 Iterationen)', { skip: !existsSync(paths.usersJson) }, async () => {
+// Mit Nutzer test/test über dessen Passwort, sonst (Nutzer entfernt) über build/content-key.b64.
+test('Gebautes Paket in docs/data lässt sich öffnen (600000 Iterationen)', { skip: !existsSync(paths.usersJson) }, async () => {
   const users = JSON.parse(readFileSync(paths.usersJson, 'utf8'));
+  for (const e of [...Object.values(users.users), ...(users.invite ? [users.invite] : [])]) assert.equal(e.iterations, 600000);
   const entry = users.users[await browser.userId('test')];
-  assert.ok(entry, 'Nutzer test fehlt in users.json');
-  assert.equal(entry.iterations, 600000);
-  const key = await browser.importContentKey(await browser.unwrapContentKey(entry, 'test'));
+  let raw;
+  if (entry) raw = await browser.unwrapContentKey(entry, 'test');
+  else if (existsSync(paths.contentKey)) raw = new Uint8Array(Buffer.from(readFileSync(paths.contentKey, 'utf8').trim(), 'base64'));
+  else return; // weder Testnutzer noch Schlüssel: nichts zu prüfen
+  if (users.invite) assert.ok(users.registry, 'Einladung ohne Gist-ID (registry)');
+  const key = await browser.importContentKey(raw);
   const content = await browser.decryptJson(key, new Uint8Array(readFileSync(paths.contentEnc)));
   assert.ok(content.paths.length > 0);
   const config = await browser.decryptJson(key, new Uint8Array(readFileSync(paths.configEnc)));

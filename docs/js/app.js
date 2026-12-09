@@ -1,9 +1,10 @@
 // Einstieg: Anmeldung, Pfadwahl, dann Navigation über den URL-Hash.
 import { logout, restoreSession } from './auth.js';
 import { createContent } from './content.js';
-import { clear, focusQuietly, formatTime, h } from './dom.js';
+import { clear, focusQuietly, h } from './dom.js';
 import { createStore } from './store.js';
 import { createSync } from './sync.js';
+import { createSyncIndicator } from './sync-indicator.js';
 import { createTools } from './tools.js';
 import { renderChapters } from './views/chapters.js';
 import { renderDashboard } from './views/dashboard.js';
@@ -17,7 +18,7 @@ import { renderSettings } from './views/settings.js';
 const main = document.getElementById('main');
 const topbar = document.querySelector('.topbar');
 const mainnav = topbar.querySelector('.mainnav');
-const menu = topbar.querySelector('.menu');
+const menu = document.getElementById('menu');
 const menuButton = topbar.querySelector('.menu-button');
 const syncButton = topbar.querySelector('.sync-indicator');
 const bottomnav = document.querySelector('.bottomnav');
@@ -36,7 +37,7 @@ const NAV = [
   ['ueber', 'Über', false],
 ];
 
-let ctx = null; // { user, content, store, sync, tools, syncStatus, pathView(), logout() }
+let ctx = null; // { user, content, store, config, sync, tools, syncStatus, pathView(), logout() }
 let cleanupView = null;
 
 function route() {
@@ -52,7 +53,7 @@ const VIEWS = {
   schwachstellen: () => renderSession(main, ctx, { mode: 'weak' }),
   pruefung: (arg) => (arg ? renderSession(main, ctx, { mode: 'exam', teil: arg }) : renderExamOverview(main, ctx)),
   kapitel: (arg) => (arg ? renderSession(main, ctx, { mode: 'chapter', chapterId: arg }) : renderChapters(main, ctx)),
-  lernplan: () => renderLernplan(main, ctx),
+  lernplan: (arg) => renderLernplan(main, ctx, arg),
   einstellungen: () => renderSettings(main, ctx),
   ueber: () => renderAbout(main, ctx),
 };
@@ -83,25 +84,18 @@ function closeMenu() {
   menuButton.setAttribute('aria-expanded', 'false');
 }
 
+const syncIndicator = createSyncIndicator(syncButton, { onSyncNow: () => ctx?.sync.syncNow() });
+
 function showSyncStatus(status) {
   ctx.syncStatus = status;
-  const labels = {
-    local: 'Nur lokal gespeichert',
-    syncing: 'Synchronisiert …',
-    ok: `Synchronisiert ${status.at ? formatTime(status.at) : ''}`,
-    error: `Sync fehlgeschlagen (${status.message ?? 'Fehler'}), neuer Versuch später`,
-  };
-  syncButton.hidden = status.state === 'local';
-  syncButton.dataset.state = status.state;
-  syncButton.title = labels[status.state];
-  syncButton.setAttribute('aria-label', labels[status.state]);
+  syncIndicator.update(status);
   document.dispatchEvent(new CustomEvent('fla:sync', { detail: status }));
 }
 
 function start({ user, content: raw, config }) {
   const content = createContent(raw);
   const store = createStore(user.id.slice(0, 16));
-  ctx = { user, content, store, syncStatus: { state: 'local' } };
+  ctx = { user, content, store, config, syncStatus: { state: 'local', lastOk: null } };
   ctx.pathView = () => content.forPath(store.setting('path'));
   ctx.tools = createTools(document.getElementById('tools'), ctx);
   ctx.sync = createSync({ gist: config.gist, userId: user.id, store, onStatus: showSyncStatus });
@@ -118,7 +112,7 @@ function start({ user, content: raw, config }) {
   menu.replaceChildren(...NAV.map(link));
   bottomnav.replaceChildren(
     ...NAV.filter((n) => ['', 'lernen', 'wiederholen'].includes(n[0])).map(link),
-    h('button', { type: 'button', text: 'Mehr', 'aria-controls': 'menu', onclick: (e) => (e.stopPropagation(), toggleMenu()) }),
+    h('button', { type: 'button', text: 'Mehr', 'aria-controls': 'menu', onclick: (e) => (e.stopPropagation(), toggleMenu('bottom')) }),
   );
   topbar.hidden = false;
   bottomnav.hidden = false;
@@ -131,14 +125,18 @@ function start({ user, content: raw, config }) {
   ctx.sync.syncNow();
 }
 
-function toggleMenu() {
+/** anchor: 'top' (Knopf in der Kopfzeile) oder 'bottom' („Mehr“ in der Leiste unten) – dort öffnet das Menü. */
+function toggleMenu(anchor = 'top') {
+  menu.dataset.anchor = anchor;
   const open = menu.classList.toggle('open');
   menuButton.setAttribute('aria-expanded', String(open));
 }
-menuButton.addEventListener('click', toggleMenu);
-syncButton.addEventListener('click', () => ctx?.sync.syncNow());
+menuButton.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleMenu('top');
+});
 document.addEventListener('click', (e) => {
-  if (!topbar.contains(e.target) || e.target.closest('.menu a')) closeMenu();
+  if (!menu.contains(e.target) || e.target.closest('.menu a')) closeMenu();
 });
 
 async function boot() {

@@ -5,6 +5,8 @@
 //
 // Schreibt docs/data/content.enc, docs/data/config.enc und docs/data/users.json.
 // Der Inhaltsschlüssel K liegt in build/content-key.b64 und wird wiederverwendet.
+// Mit "invite" (Einladungscode) und Gist in secrets.json kommen dazu: users.json.invite (K mit dem Code
+// eingepackt) sowie registry/registryOwner (Gist-ID und GitHub-Login im Klartext) für die Selbstregistrierung.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { encryptJson, userId, wrapContentKey } from './lib/pack.mjs';
@@ -33,12 +35,35 @@ const users = {};
 for (const { name, password } of secrets.users) {
   users[userId(name)] = wrapContentKey(key, password);
 }
+const usersFile = { version: 1, users };
+if (secrets.invite && config.gist) {
+  usersFile.invite = wrapContentKey(key, secrets.invite);
+  usersFile.registry = config.gist.id;
+  const owner = secrets.gist.owner ?? (await gistOwner(config.gist));
+  if (owner) usersFile.registryOwner = owner;
+  else console.warn('Warnung: Gist-Besitzer unbekannt (gist.owner in secrets.json), Nutzerliste nur über die API lesbar.');
+} else if (secrets.invite) {
+  console.warn('Warnung: Einladungscode ohne Gist-Sync wird ignoriert.');
+}
+
+/** GitHub-Login des Gist-Besitzers für die raw-URL (ohne Netz: null). */
+async function gistOwner(gist) {
+  try {
+    const res = await fetch(`https://api.github.com/gists/${gist.id}`, {
+      headers: { Authorization: `Bearer ${gist.token}`, Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok ? ((await res.json()).owner?.login ?? null) : null;
+  } catch {
+    return null;
+  }
+}
 
 writeFile(paths.contentEnc, encryptJson(key, content));
 writeFile(paths.configEnc, encryptJson(key, config));
-writeJson(paths.usersJson, { version: 1, users });
+writeJson(paths.usersJson, usersFile);
 
 console.log(
   `Fertig: ${Object.keys(content.questions).length} Fragen, ${content.paths.length} Lernpfade, ` +
-    `${secrets.users.length} Nutzer, Gist-Sync ${config.gist ? 'an' : 'aus'}.`,
+    `${secrets.users.length} Nutzer, Gist-Sync ${config.gist ? 'an' : 'aus'}, Registrieren ${usersFile.invite ? 'an' : 'aus'}.`,
 );

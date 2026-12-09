@@ -1,6 +1,6 @@
 // Planung des Lernflusses und der Übungsmodi über einer Pfadsicht (content.forPath). Reine Funktionen.
 import { chapterMark, sectionMark } from './store.js';
-import { dayString, effectiveNewLimit, isDue, isSeen, SURE_BOX } from './srs.js';
+import { dayString, effectiveNewLimit, isDue, isSeen, isWeak } from './srs.js';
 
 /** Ab so vielen fälligen Wiederholungen kommen sie ohne Wechsel mit neuen Fragen. */
 const REVIEW_BACKLOG = 20;
@@ -44,18 +44,35 @@ export function calcQueue(pv, progress) {
   return pv.questionIds.filter((id) => progress.questions[id]?.deferred);
 }
 
-/** Schwachstellen: gesehene Fragen mit mindestens zwei Rückfällen oder noch nicht sicher. */
+/**
+ * Schwachstellen: letzte Antwort falsch oder mit Hilfe/geraten (srs.isWeak). Häufigste Rückfälle zuerst,
+ * dann meiste Fehler, sonst Pfadreihenfolge.
+ */
 export function weakQueue(pv, progress) {
   return pv.questionIds
-    .filter((id) => {
-      const e = progress.questions[id];
-      return isSeen(e) && (e.lapses >= 2 || e.box < SURE_BOX);
-    })
-    .sort((a, b) => {
-      const ea = progress.questions[a];
-      const eb = progress.questions[b];
-      return ea.box - eb.box || eb.lapses - ea.lapses;
-    });
+    .map((id, i) => ({ id, i, e: progress.questions[id] }))
+    .filter(({ e }) => isWeak(e))
+    .sort((a, b) => (b.e.lapses ?? 0) - (a.e.lapses ?? 0) || (b.e.wrong ?? 0) - (a.e.wrong ?? 0) || a.i - b.i)
+    .map(({ id }) => id);
+}
+
+/**
+ * Formeln eines Abschnitts: Vereinigung der Formeln seiner Fragen, häufigste zuerst (bei Gleichstand in
+ * Reihenfolge des ersten Vorkommens). Eine Teilformel bleibt nur, wenn alle Fragen dieselbe meinen.
+ */
+export function sectionFormulas(questions) {
+  const byId = new Map();
+  for (const q of questions) {
+    for (const ref of new Map((q?.formulas ?? []).map((r) => [r.fs_id, r])).values()) {
+      const x = byId.get(ref.fs_id) ?? { fs_id: ref.fs_id, n: 0, parts: new Set(), first: byId.size };
+      x.n += 1;
+      x.parts.add(ref.teilformel ?? null);
+      byId.set(ref.fs_id, x);
+    }
+  }
+  return [...byId.values()]
+    .sort((a, b) => b.n - a.n || a.first - b.first)
+    .map((x) => ({ fs_id: x.fs_id, teilformel: x.parts.size === 1 ? [...x.parts][0] : null }));
 }
 
 /** Freie Kapitelübung: je Abschnitt Lektion, dann Fragen (neue, fällige, dann nach Kasten). */

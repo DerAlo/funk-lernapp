@@ -1,5 +1,6 @@
 // Abgleich des Fortschritts mit einem privaten GitHub Gist (eine Datei pro Nutzer).
 // Ohne Gist-Konfiguration bleibt alles lokal.
+import { gistFileText } from './registry.js';
 import { mergeProgress, normalizeProgress } from './store.js';
 
 const API = 'https://api.github.com/gists/';
@@ -25,12 +26,13 @@ export function progressFileName(userId) {
 }
 
 /**
- * onStatus({ state: 'local' | 'syncing' | 'ok' | 'error', at, message })
+ * onStatus({ state: 'local' | 'syncing' | 'ok' | 'offline' | 'error', at, lastOk, message })
+ * lastOk = Zeitpunkt des letzten erfolgreichen Abgleichs in dieser Sitzung (oder null).
  */
 export function createSync({ gist, userId, store, onStatus = () => {} }) {
   if (!gist?.token || !gist?.id) {
-    onStatus({ state: 'local' });
-    return { enabled: false, syncNow: async () => {}, stop() {} };
+    onStatus({ state: 'local', lastOk: null });
+    return { enabled: false, syncNow: async () => {}, listRevisions: async () => [], readRevision: async () => null, stop() {} };
   }
   const fileName = progressFileName(userId);
   const headers = {
@@ -43,19 +45,17 @@ export function createSync({ gist, userId, store, onStatus = () => {} }) {
   let answers = 0;
   let timer = null;
   let running = null;
+  let lastOk = null;
+  const status = (state, extra = {}) => onStatus({ state, lastOk, ...extra });
 
   async function readRemote() {
-    const res = await fetch(API + gist.id, { headers, cache: 'no-store' });
+    // ?t= umgeht den bis zu 60 s alten API-Cache; ein veralteter Stand würde frische Antworten
+    // eines anderen Geräts beim anschließenden Schreiben überdecken.
+    const res = await fetch(`${API}${gist.id}?t=${Date.now()}`, { headers, cache: 'no-store' });
     if (!res.ok) throw new Error(`Gist lesen: HTTP ${res.status}`);
-    const file = (await res.json()).files?.[fileName];
-    if (!file) return null;
-    // Große Dateien liefert die API gekürzt; dann den vollständigen Inhalt über raw_url holen.
-    if (file.truncated) {
-      const raw = await fetch(file.raw_url, { cache: 'no-store' });
-      if (!raw.ok) throw new Error(`Gist-Datei lesen: HTTP ${raw.status}`);
-      return normalizeProgress(await raw.json());
-    }
-    return normalizeProgress(JSON.parse(file.content));
+    // Große Dateien liefert die API gekürzt; gistFileText holt sie dann über raw_url.
+    const text = await gistFileText(await res.json(), fileName);
+    return text == null ? null : normalizeProgress(JSON.parse(text));
   }
 
   function writeRemote(progress, keepalive = false) {
@@ -72,19 +72,25 @@ export function createSync({ gist, userId, store, onStatus = () => {} }) {
   }
 
   async function run() {
-    onStatus({ state: 'syncing' });
+    status('syncing');
     try {
       const remote = await readRemote();
       const merged = remote ? mergeProgress(store.progress, remote) : store.progress;
       const mergedJson = stableJson(merged);
-      if (mergedJson !== stableJson(store.progress)) store.replace(merged);
-      if (!remote || mergedJson !== stableJson(remote)) await writeRemote(merged);
+      const changesLocal = mergedJson !== stableJson(store.progress);
+      const changesRemote = !remote || mergedJson !== stableJson(remote);
+      // Lokale Notfallkopie des Stands vor dem Zusammenführen/Schreiben (store.js behält die letzten drei).
+      if (changesLocal || changesRemote) store.saveBackup?.('sync');
+      if (changesLocal) store.replace(merged);
+      if (changesRemote) await writeRemote(merged);
       else lastRemote = remote;
       dirty = false;
       answers = 0;
-      onStatus({ state: 'ok', at: Date.now() });
+      lastOk = Date.now();
+      status('ok', { at: lastOk });
     } catch (err) {
-      onStatus({ state: 'error', at: Date.now(), message: navigator.onLine ? err.message : 'offline' });
+      if (navigator.onLine === false) status('offline', { at: Date.now(), message: 'offline' });
+      else status('error', { at: Date.now(), message: err.message });
       schedule(RETRY_MS);
     }
   }
@@ -113,6 +119,7 @@ export function createSync({ gist, userId, store, onStatus = () => {} }) {
   // Änderungen anderer Geräte seit dem letzten Abgleich bleiben dort erhalten und kommen beim nächsten Sync zurück.
   function onVisibility() {
     if (document.visibilityState !== 'hidden' || !dirty || running || !lastRemote) return;
+    store.saveBackup?.('sync');
     writeRemote(mergeProgress(store.progress, lastRemote), true).then(
       () => {
         dirty = false;
@@ -121,19 +128,44 @@ export function createSync({ gist, userId, store, onStatus = () => {} }) {
     );
   }
   function onOnline() {
-    if (dirty) syncNow();
+    syncNow();
+  }
+  function onOffline() {
+    if (!running) status('offline', { at: Date.now(), message: 'offline' });
   }
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('online', onOnline);
+  window.addEventListener('offline', onOffline);
+
+  /**
+   * Ältere Stände: die Revisionen des Gists, neueste zuerst (30 je Seite).
+   * Liefert [{ version, at }]; jede Revision betrifft irgendeine Datei, nicht unbedingt die eigene.
+   */
+  async function listRevisions(page = 1) {
+    const res = await fetch(`${API}${gist.id}/commits?per_page=30&page=${page}`, { headers, cache: 'no-store' });
+    if (!res.ok) throw new Error(`Gist-Versionen lesen: HTTP ${res.status}`);
+    return (await res.json()).map((c) => ({ version: c.version, at: Date.parse(c.committed_at) }));
+  }
+
+  /** Eigener Fortschritt in einer Gist-Revision (normalisiert) oder null, wenn die Datei dort fehlt. */
+  async function readRevision(version) {
+    const res = await fetch(`${API}${gist.id}/${version}`, { headers, cache: 'force-cache' });
+    if (!res.ok) throw new Error(`Gist-Version lesen: HTTP ${res.status}`);
+    const text = await gistFileText(await res.json(), fileName);
+    return text == null ? null : normalizeProgress(JSON.parse(text));
+  }
 
   return {
     enabled: true,
     syncNow,
+    listRevisions,
+    readRevision,
     stop() {
       clearTimeout(timer);
       unsubscribe();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
     },
   };
 }
