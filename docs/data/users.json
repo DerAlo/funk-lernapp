@@ -2,10 +2,10 @@
   "version": 1,
   "users": {
     "7d9a743f9802763dd734305152df6efd5bd027cb7353557fa7c8f34d4df69a50": {
-      "salt": "YlftI7NlS1rI3B7XXqdJQQ==",
+      "salt": "kBCDrRwln10FyJ98v1qMug==",
       "iterations": 600000,
-      "iv": "7hCZMtED4li5OtO5",
-      "wrappedKey": "0LU07D7l2tgjx7ZQwLmpdrHSH5ZY4TVY1Z/GhQi9wcF/SiAkoEgs802zNdJF1n3b"
+      "iv": "lcyDp5SfOxG0NJr+",
+      "wrappedKey": "QKpfWpVTAfqj4AgYKMtUXARKqLYYE0r6af9nmyOsgITav2DIPTnASZIE/pOhL9pR"
     }
   }
 }
