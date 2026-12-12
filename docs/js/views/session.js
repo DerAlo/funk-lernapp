@@ -2,7 +2,7 @@
 // learn: Lernpfad (flow.nextLearnStep); review/calc/weak/chapter/practice: feste Schrittliste; exam: Teilsimulation.
 import { EXAM, TEILE } from '../content.js';
 import { clear, h } from '../dom.js';
-import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, weakQueue } from '../flow.js';
+import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, treatedChapters, weakQueue } from '../flow.js';
 import { mdInline, mdToHtml } from '../md.js';
 import { chapterMark, sectionMark } from '../store.js';
 import { countStates, dayString, mastery, stageInfo, stageText } from '../srs.js';
@@ -46,6 +46,7 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
   let results = []; // { id, correct }
   let retries = []; // { id, after }
   let answered = 0;
+  let reviewsDone = 0; // Lernen: in dieser Sitzung beantwortete Wiederholungen
   let lastWasReview = false;
   let ignoreLimit = false;
   const calcIntroShown = new Set();
@@ -101,11 +102,15 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
     return mode === 'exam' ? finishExam() : showEnd(step.type === 'done');
   }
 
-  function updateStatus(id) {
-    if (mode === 'learn') {
+  function updateStatus(id, reason, afterAnswer = false) {
+    if (mode === 'learn' && reason === 'review') {
+      // Wiederholungen zählen für sich: erledigte plus noch fällige (die aktuelle ist bis zur Antwort fällig)
+      const dueLeft = reviewQueue(pv, store.progress, { chapters: treatedChapters(pv, store.progress) }).length;
+      status.textContent = `Wiederholung ${reviewsDone + (afterAnswer ? 0 : 1)} von ${reviewsDone + dueLeft}`;
+    } else if (mode === 'learn') {
       const ch = pv.chapter(pv.chapterOf(id));
       const s = countStates(ch.questionIds, store.progress.questions);
-      status.textContent = `${ch.title} · ${s.total - s.new} von ${s.total}`;
+      status.textContent = `${ch.title} · ${s.total - s.new} von ${s.total} gesehen`;
     } else if (mode !== 'exam') {
       status.textContent = `${Math.min(index, steps.length)} / ${steps.length}${retries.length ? ` · ${retries.length} offen` : ''}`;
     }
@@ -163,7 +168,7 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
   function showQuestion(id, reason) {
     const q = pv.question(id);
     tools.attach(q);
-    updateStatus(id);
+    updateStatus(id, reason);
     const isRetry = reason === 'retry';
     const card = renderQuestion(q, ctx, {
       exam: mode === 'exam',
@@ -183,6 +188,8 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
         const before = store.entry(id) ?? {};
         store.recordAnswer(id, { ...r, retry: isRetry }, { snapshot });
         if (!r.correct) retries.push({ id, after: answered + 3 + Math.floor(Math.random() * 4) });
+        if (mode === 'learn' && reason === 'review') reviewsDone += 1;
+        updateStatus(id, reason, true);
         return stageText(stageInfo(before, store.entry(id), dayString()));
       },
       onNext: () => {
