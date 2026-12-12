@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS = {
   newPerDay: 30,
   examDate: null, // YYYY-MM-DD
   autoFormula: true,
-  formulaCards: true, // Formel-Ausschnitt unter der Frage aufgeklappt
+  formulaCards: false, // Formel-Ausschnitt unter der Frage aufgeklappt (sonst zugeklappt, selbst aufklappen)
   compactNonCalc: true, // PC: Arbeitsplatz bei Nicht-Rechenfragen eingeklappt
   mobileSplit: false, // Handy: Werkzeug-Sheet bei Fragen halb offen lassen
   notepadPerQuestion: false,

@@ -29,7 +29,7 @@ export function lessonBody(ctx, { s, ch, formulas }, { first = false, tools = ct
     h('h2', { text: s.title }),
     s.lernhinweis && h('div', { class: 'lernhinweis', html: mdToHtml(s.lernhinweis) }),
     s.lessonHtml && h('div', { class: 'prose', html: s.lessonHtml }),
-    formulas.length > 0 && formulaCards(formulas, tools, ctx.store.setting('formulaCards')),
+    formulas.length > 0 && formulaCards(formulas, tools, true),
     (s.kernpunkte?.length > 0 || s.merkhilfen?.length > 0) &&
       h(
         'section',

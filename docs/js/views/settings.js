@@ -7,7 +7,7 @@ import { pageHeader } from './widgets.js';
 
 const TOGGLES = [
   ['autoFormula', 'Formelsammlung automatisch öffnen', 'Bei Rechenaufgaben springt die Formelsammlung auf die passende Formel (auf dem Handy wird der Tab markiert).'],
-  ['formulaCards', 'Formel unter der Frage zeigen', 'Der passende Ausschnitt aus der Formelsammlung steht aufgeklappt unter der Frage.'],
+  ['formulaCards', 'Formel unter der Frage aufgeklappt', 'Der passende Ausschnitt aus der Formelsammlung steht gleich offen unter der Frage. Aus: zugeklappt, du klappst ihn selbst auf.'],
   ['compactNonCalc', 'Arbeitsplatz nur bei Rechenaufgaben (PC)', 'Bei anderen Fragen bleiben Formelsammlung, Rechner und Notizblock eingeklappt.'],
   ['mobileSplit', 'Geteilte Ansicht (Handy)', 'Frage oben, Werkzeug unten: Das Werkzeug-Sheet bleibt bei Fragen halb offen.'],
   ['notepadPerQuestion', 'Notizen je Frage merken', 'Der Notizblock speichert für jede Frage ein eigenes Blatt.'],
