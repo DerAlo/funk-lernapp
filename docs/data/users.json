@@ -4,10 +4,10 @@
     "7d9a743f9802763dd734305152df6efd5bd027cb7353557fa7c8f34d4df69a50": {}
   },
   "invite": {
-    "salt": "S32P1/BBulH8nkaUrZiMXw==",
+    "salt": "omVZpfb7Gzi9k/jc6o1fIw==",
     "iterations": 600000,
-    "iv": "/E2j+h0LXSm6oj8P",
-    "wrappedKey": "CbS8GoFIimlzAbcfvgyc+E1cEZyuUuI6I6P6PI/xa0mu5S1CHety5rcvHWtwu7UP"
+    "iv": "1UNiEIxZjEUSk3Xb",
+    "wrappedKey": "0xsDG8ayhyXKhprhdSn43MVHBqRYRGLbLLREaIXRLFa16zXhJFNlTQSHvqC1sij4"
   },
   "registry": "8ca7200ff4e86d06d9309dedbf2f6b89",
   "registryOwner": "DerAlo"
