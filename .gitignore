@@ -11,3 +11,7 @@ tools/deploy-watch.sh
 tools/assemble.py
 tools/assemble_lib/
 tools/uebergabe/
+# Scraper-/Analyse-Skripte und macOS-Metadaten bleiben privat (liegen im Werkstatt-Repo)
+tools/*.py
+tools/*.js
+._*
