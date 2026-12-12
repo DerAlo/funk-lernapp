@@ -3,7 +3,7 @@
 // Paket (Kurzform, Details im README):
 // { version, builtAt, quellenvermerk[], lernplanMd, sources?{key:{title,url}},
 //   paths:    [{ id, title, description, teile[], chapters: [{ id, title, abstract, sections: [sectionId] }] }],
-//   sections: { id: { id, chapter, title, lessonHtml, kernpunkte[md], merkhilfen[{md,source}], lernhinweis, questionIds[], paths[] } },
+//   sections: { id: { id, chapter, title, lessonHtml, kernpunkte[md], merkhilfen[{md,source}], lernhinweis, formulas?[{fs_id,teilformel}], questionIds[], paths[] } },
 //   questions:{ id: { id, teil, chapter, section, text, answers[4] (0 = richtig), image, answerImages,
 //                     isCalc ('rechnen'|'zahlenwissen'|'nein'), formulas[{fs_id, teilformel}], kernaussage, explanation,
 //                     solution, mnemonics[{md,source}], tips[{md,source}], hint, sources[], reviewed, raw[{source, md|html}] } } }

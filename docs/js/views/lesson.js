@@ -14,8 +14,10 @@ export function lessonInfo(ctx, pv, sectionId, chapterId) {
   if (!s) return null;
   const ch = (chapterId && pv.chapter(chapterId)) || pv.chapters.find((c) => c.sections.some((x) => x.section.id === sectionId));
   const ids = ch?.sections.find((x) => x.section.id === sectionId)?.questionIds ?? s.questionIds ?? [];
-  // Formeln des Abschnitts: Vereinigung der Formeln seiner Fragen
-  const formulas = sectionFormulas(ids.map((id) => pv.question(id) ?? ctx.content.question(id)));
+  // Formeln des Abschnitts: kuratierte Lektions-Formeln, sonst Vereinigung der Formeln seiner Fragen
+  const formulas = Array.isArray(s.formulas)
+    ? s.formulas.map((f) => ({ fs_id: f.fs_id, teilformel: f.teilformel ?? null }))
+    : sectionFormulas(ids.map((id) => pv.question(id) ?? ctx.content.question(id)));
   return { s, ch, ids, formulas };
 }
 

@@ -1,18 +1,13 @@
 {
   "version": 1,
   "users": {
-    "7d9a743f9802763dd734305152df6efd5bd027cb7353557fa7c8f34d4df69a50": {
-      "salt": "vtRAKioIgBRqPcNzFe6lNw==",
-      "iterations": 600000,
-      "iv": "KoOCXWE8ATCdld0A",
-      "wrappedKey": "pdrw1AeSh3Gmiwfok8XPmk4eq+YKQDLOT0+dwuOJmRQnUyTH3TGJcFGfz/0b89Lf"
-    }
+    "7d9a743f9802763dd734305152df6efd5bd027cb7353557fa7c8f34d4df69a50": {}
   },
   "invite": {
-    "salt": "Jm9XXbOA33b6YMSs1rrKIg==",
+    "salt": "fSCZFov3BwcbluJ/WA33lA==",
     "iterations": 600000,
-    "iv": "NNteY6UAw8uBND8J",
-    "wrappedKey": "J66vDUBgoznWniFoP52MqkOYXMkdFpWXjEu/D28pH3pGLnFTkFNjX+ixHFOqjZLB"
+    "iv": "scqVsBpytJMC8LrD",
+    "wrappedKey": "dyVHaBwX0JYtqgQ5q4FF6tFJE1zmVBflwveTQ6wydRGxKqRqkpnFSNTMkpD/ox0V"
   },
   "registry": "8ca7200ff4e86d06d9309dedbf2f6b89",
   "registryOwner": "DerAlo"
