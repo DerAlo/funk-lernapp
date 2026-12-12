@@ -47,7 +47,6 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
   let retries = []; // { id, after }
   let answered = 0;
   let reviewsDone = 0; // Lernen: in dieser Sitzung beantwortete Wiederholungen
-  let lastWasReview = false;
   let ignoreLimit = false;
   const calcIntroShown = new Set();
   let view = null;
@@ -71,7 +70,7 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
   function baseStep() {
     if (mode === 'learn') {
       const settings = { calcMode: store.setting('calcMode'), newPerDay: store.setting('newPerDay') };
-      const { step, defer } = nextLearnStep(pv, store.progress, settings, { lastWasReview, ignoreLimit });
+      const { step, defer } = nextLearnStep(pv, store.progress, settings, { ignoreLimit });
       for (const id of defer) store.setDeferred(id, true);
       if (defer.length) toast(`${defer.length} Rechenaufgabe${defer.length > 1 ? 'n' : ''} für später zurückgestellt`);
       return step;
@@ -192,10 +191,7 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
         updateStatus(id, reason, true);
         return stageText(stageInfo(before, store.entry(id), dayString()));
       },
-      onNext: () => {
-        lastWasReview = reason === 'review';
-        next();
-      },
+      onNext: () => next(),
       onDefer:
         mode === 'calc' || mode === 'exam'
           ? null

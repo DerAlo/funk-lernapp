@@ -1,7 +1,7 @@
 // Service Worker: App-Hülle offline verfügbar, Inhalte netzwerk-zuerst.
 // App-Code: aus dem Cache, im Hintergrund aktualisiert (neue Version ab dem nächsten Start).
 // data/*.enc und users.json: immer zuerst aus dem Netz, damit eine neue Inhaltsversion sofort ankommt.
-const CACHE = 'funk-a-v8';
+const CACHE = 'funk-a-v9';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'vendor/katex/katex.min.js', 'vendor/katex/katex.min.css', 'vendor/katex/contrib/auto-render.min.js', 'manifest.webmanifest', 'icons/icon.svg'];
 const NETWORK_FIRST = /\/data\/(content\.enc|config\.enc|users\.json|formelsammlung\/index\.json)$/;
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createContent } from '../../docs/js/content.js';
-import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, sectionFormulas, weakQueue } from '../../docs/js/flow.js';
+import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, sectionFormulas, todaysNewLimit, weakQueue } from '../../docs/js/flow.js';
 import { chapterMark, emptyProgress, sectionMark } from '../../docs/js/store.js';
 
 const TODAY = '2026-12-08';
@@ -70,17 +70,27 @@ test('Rechenaufgaben: am Kapitelende als Block, gesammelt zurückgestellt', () =
   assert.deepEqual(collected.step, { type: 'summary', chapterId: 'k1' });
 });
 
-test('Lernfluss: Wiederholungen eingestreut, Tageslimit', () => {
+test('Lernfluss: fällige Wiederholungen zuerst am Block, dann Neues bis zum Tageslimit', () => {
   const p = emptyProgress();
   p.marks[sectionMark('s1')] = { lessonAt: 1 };
   p.questions.n1 = seen(1, '2026-12-07');
   assert.deepEqual(nextLearnStep(N, p, settings(), {}, TODAY).step, { type: 'question', id: 'n1', reason: 'review' });
-  assert.deepEqual(nextLearnStep(N, p, settings(), { lastWasReview: true }, TODAY).step, { type: 'question', id: 'n2', reason: 'new' });
   p.activity[TODAY] = { n: 30, new: 30 };
-  assert.deepEqual(nextLearnStep(N, p, settings(), { lastWasReview: true }, TODAY).step, { type: 'question', id: 'n1', reason: 'review' }, 'Limit: nur noch Wiederholungen');
+  assert.equal(nextLearnStep(N, p, settings(), {}, TODAY).step.reason, 'review', 'Limit erreicht: Wiederholungen trotzdem');
   p.questions.n1 = seen(2, '2026-12-20');
   assert.deepEqual(nextLearnStep(N, p, settings(), {}, TODAY).step, { type: 'limit', newToday: 30 });
   assert.equal(nextLearnStep(N, p, settings(), { ignoreLimit: true }, TODAY).step.id, 'n2');
+});
+
+test('Tageslimit: heute schon Wiederholtes zählt weiter zum Rückstand', () => {
+  const at = new Date(`${TODAY}T12:00:00`).getTime();
+  const pv = { questionIds: Array.from({ length: 150 }, (_, i) => `q${i}`) };
+  const p = emptyProgress();
+  for (const id of pv.questionIds) p.questions[id] = seen(1, '2026-12-01');
+  const before = todaysNewLimit(pv, p, 30, TODAY);
+  assert.ok(before < 30, 'großer Rückstand bremst');
+  for (const id of pv.questionIds) p.questions[id] = { ...seen(2, '2026-12-30'), lastAnswer: { at, correct: true } };
+  assert.equal(todaysNewLimit(pv, p, 30, TODAY), before, 'nach dem Block gleich hoch');
 });
 
 test('Wiederholen, Rechenaufgaben, Schwachstellen, Kapitelübung, Simulation', () => {

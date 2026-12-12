@@ -2,9 +2,6 @@
 import { chapterMark, sectionMark } from './store.js';
 import { dayString, effectiveNewLimit, isDue, isSeen, isWeak } from './srs.js';
 
-/** Ab so vielen fälligen Wiederholungen kommen sie ohne Wechsel mit neuen Fragen. */
-const REVIEW_BACKLOG = 20;
-
 export function shuffle(list, random = Math.random) {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {
@@ -42,6 +39,19 @@ export function reviewQueue(pv, progress, { today = dayString(), chapters = null
 /** Zurückgestellte Rechenaufgaben in Pfadreihenfolge. */
 export function calcQueue(pv, progress) {
   return pv.questionIds.filter((id) => progress.questions[id]?.deferred);
+}
+
+/**
+ * Tageslimit für neue Fragen. Zum Rückstand zählen auch die heute schon wiederholten Fragen, sonst wäre die
+ * Bremse bei großem Rückstand weg, sobald der Wiederholungsblock abgearbeitet ist.
+ */
+export function todaysNewLimit(pv, progress, newPerDay, today = dayString()) {
+  const answered = pv.questionIds.filter((id) => {
+    const at = progress.questions[id]?.lastAnswer?.at;
+    return at && dayString(at) === today;
+  }).length;
+  const reviewed = Math.max(0, answered - (progress.activity[today]?.new ?? 0));
+  return effectiveNewLimit(newPerDay, reviewQueue(pv, progress, { today }).length + reviewed);
 }
 
 /**
@@ -102,7 +112,8 @@ export function examQueue(pv, teil, size = 25, random = Math.random) {
 /**
  * Nächster Schritt im Lernfluss.
  * settings: { calcMode: 'sofort'|'kapitelende'|'gesammelt', newPerDay }
- * state: { lastWasReview, ignoreLimit }
+ * state: { ignoreLimit }
+ * Fällige Wiederholungen kommen zuerst, am Block; erst danach geht es mit dem Neuen weiter.
  * Liefert { step, defer }; defer = Rechenaufgaben, die jetzt zurückgestellt werden (Modus „gesammelt“).
  * step.type: 'question' (reason 'review'|'new'|'calc') | 'lesson' | 'summary' | 'limit' | 'done'
  */
@@ -110,14 +121,14 @@ export function nextLearnStep(pv, progress, settings, state = {}, today = dayStr
   const defer = [];
   const due = reviewQueue(pv, progress, { today, chapters: treatedChapters(pv, progress) });
   const review = due.length ? { type: 'question', id: due[0], reason: 'review' } : null;
-  if (review && (!state.lastWasReview || due.length > REVIEW_BACKLOG)) return { step: review, defer };
+  if (review) return { step: review, defer };
 
   const ch = currentChapter(pv, progress);
-  if (!ch) return { step: review ?? { type: 'done' }, defer };
+  if (!ch) return { step: { type: 'done' }, defer };
 
   const newToday = progress.activity[today]?.new ?? 0;
-  const limitReached = !state.ignoreLimit && newToday >= effectiveNewLimit(settings.newPerDay, due.length);
-  const limit = () => ({ step: review ?? { type: 'limit', newToday }, defer });
+  const limitReached = !state.ignoreLimit && newToday >= todaysNewLimit(pv, progress, settings.newPerDay, today);
+  const limit = () => ({ step: { type: 'limit', newToday }, defer });
   const open = (id) => !isSeen(progress.questions[id]) && !progress.questions[id]?.deferred;
 
   for (const [i, s] of ch.sections.entries()) {
@@ -144,5 +155,5 @@ export function nextLearnStep(pv, progress, settings, state = {}, today = dayStr
       return { step: { type: 'question', id: calc, reason: 'calc' }, defer };
     }
   }
-  return { step: review ?? { type: 'summary', chapterId: ch.id }, defer };
+  return { step: { type: 'summary', chapterId: ch.id }, defer };
 }

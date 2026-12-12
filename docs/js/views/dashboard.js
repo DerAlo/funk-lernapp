@@ -1,8 +1,8 @@
 // Startseite: Fortschritt, was heute dran ist, Prüfungsreife je Teil.
 import { EXAM, TEILE } from '../content.js';
 import { h } from '../dom.js';
-import { calcQueue, currentChapter, reviewQueue, weakQueue } from '../flow.js';
-import { addDays, countStates, dayString, daysBetween, effectiveNewLimit, mastery, recommendedNewPerDay, streak, teilReadiness } from '../srs.js';
+import { calcQueue, currentChapter, reviewQueue, todaysNewLimit, weakQueue } from '../flow.js';
+import { addDays, countStates, dayString, daysBetween, mastery, recommendedNewPerDay, streak, teilReadiness } from '../srs.js';
 import { barLegend, chapterList, percent, progressPercent, trendChart } from './widgets.js';
 
 const TREND_DAYS = 30;
@@ -59,7 +59,7 @@ export function renderDashboard(main, ctx) {
   const days = streak(p.activity);
   const examDate = store.setting('examDate');
   const newToday = p.activity[today]?.new ?? 0;
-  const limit = effectiveNewLimit(store.setting('newPerDay'), due);
+  const limit = todaysNewLimit(pv, p, store.setting('newPerDay'), today);
   const remainingNew = countStates(pv.questionIds, p.questions).new;
   const recommended = recommendedNewPerDay(remainingNew, examDate, today);
   const delta = m.value - yesterday;
