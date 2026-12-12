@@ -3,7 +3,7 @@ import { exportFile, parseImport, replaceProgress, summarize } from '../backup.j
 import { h } from '../dom.js';
 import { mastery } from '../srs.js';
 import { mergeProgress, normalizeProgress } from '../store.js';
-import { percent } from './widgets.js';
+import { progressPercent } from './widgets.js';
 
 const REASONS = { sync: 'vor Sync', import: 'vor Import', restore: 'vor Wiederherstellen' };
 
@@ -17,7 +17,7 @@ const formatDateTime = (ts) =>
 function describe(ctx, progress) {
   const { seen } = summarize(progress);
   const m = mastery(ctx.pathView().questionIds, progress.questions);
-  return `${seen} ${seen === 1 ? 'Frage' : 'Fragen'} gesehen · Fortschritt ${percent(m.value)}`;
+  return `${seen} ${seen === 1 ? 'Frage' : 'Fragen'} gesehen · Fortschritt ${progressPercent(m.value)}`;
 }
 
 function apply(ctx, progress, mode, label) {

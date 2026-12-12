@@ -106,7 +106,7 @@ function start({ user, content: raw, config }) {
   const leave = (clearStorage) =>
     ctx.sync.syncNow().finally(() => {
       clearStorage();
-      location.hash = '';
+      history.replaceState(null, '', location.pathname + location.search); // ohne „#“ und ohne hashchange
       location.reload();
     });
   ctx.logout = () => leave(logout);
@@ -146,6 +146,17 @@ menuButton.addEventListener('click', (e) => {
 document.addEventListener('click', (e) => {
   if (!menu.contains(e.target) || e.target.closest('.menu a')) closeMenu();
 });
+// Capture: Escape gehört dem offenen Menü, nicht der Ansicht darunter.
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.key !== 'Escape' || !menu.classList.contains('open')) return;
+    e.stopPropagation();
+    closeMenu();
+    menuButton.focus();
+  },
+  true,
+);
 
 /**
  * Zugangscode aus dem Link (#code=…): sofort aus der Adresszeile nehmen (replaceState ersetzt den Verlaufseintrag,

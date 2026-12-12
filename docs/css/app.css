@@ -160,8 +160,7 @@ main:focus { outline: none; }
 .restore-row > div:first-child { display: grid; gap: 2px; min-width: 0; }
 .restore-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .restore-actions .confirm-text { flex-basis: 100%; margin: 0; }
-.revisions h3, #sicherung h3, .password-form h3 { font-size: 1rem; margin: 20px 0 6px; }
-.password-form { margin-top: 8px; max-width: 24rem; }
+.revisions h3, #sicherung h3 { font-size: 1rem; margin: 20px 0 6px; }
 
 /* Hauptleiste nur auf breiten Schirmen; sonst Menü und Leiste unten */
 .mainnav { display: none; }
@@ -472,7 +471,14 @@ details.info p { margin: 4px 0 0; }
 .prose table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 0.95rem; }
 .prose th, .prose td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .prose ul { padding-left: 1.2em; }
+/* Handy: breite Tabellen scrollen für sich, statt die ganze Seite zu verschieben. */
+@media (max-width: 599px) {
+  .prose table { display: block; overflow-x: auto; font-size: 0.85rem; }
+  .prose th, .prose td { padding: 6px 4px; }
+}
 .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+/* Sonst entkommt das unsichtbare MathML den Scrollkästen und verbreitert die ganze Seite. */
+.katex { position: relative; }
 .wrong-list { padding-left: 1.2em; }
 .wrong-list li { margin-bottom: 6px; }
 ul.plain { list-style: none; padding: 0; }
@@ -716,6 +722,11 @@ body.with-tools .toast { bottom: calc(var(--toolbar-h) + 16px + var(--safe-b)); 
   touch-action: manipulation;
 }
 .calc-flag.hist[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+/* Am Finger: die Schalter bleiben flach, treffen lassen sie sich auf 36 px Höhe. */
+@media (pointer: coarse) {
+  .calc-flag.angle, .calc-flag.hist { position: relative; }
+  .calc-flag.angle::after, .calc-flag.hist::after { content: ''; position: absolute; inset: -9px -6px; }
+}
 .calc-flag.info { margin-left: auto; font-weight: 600; }
 .calc-in {
   height: 2.3em;

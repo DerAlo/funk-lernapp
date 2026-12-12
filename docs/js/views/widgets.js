@@ -5,6 +5,9 @@ import { countStates } from '../srs.js';
 const pct = (n, total) => `${total ? (100 * n) / total : 0}%`;
 export const percent = (x, digits = 0) => `${(x * 100).toLocaleString('de-DE', { maximumFractionDigits: digits, minimumFractionDigits: digits })} %`;
 
+/** Fortschrittswert: unter 10 % mit einer Nachkommastelle, damit kleine Stände nicht als 0 % erscheinen. */
+export const progressPercent = (x) => percent(x, x > 0 && x < 0.1 ? 1 : 0);
+
 /** Gestapelter Balken sicher / gelernt / neu. */
 export function stackBar(s, label) {
   return h(

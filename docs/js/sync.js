@@ -7,6 +7,8 @@ const API = 'https://api.github.com/gists/';
 const ANSWERS_PER_SYNC = 10;
 const DEBOUNCE_MS = 60_000;
 const RETRY_MS = 120_000;
+// HTTP 409: Der Gist wird gerade noch geschrieben (z. B. kurz nach dem Neuladen).
+const CONFLICT_DELAYS = [2000, 5000];
 const KEEPALIVE_LIMIT = 60_000; // Browser erlauben keepalive-Anfragen nur bis 64 KB
 
 /** JSON mit sortierten Schlüsseln, damit gleiche Stände gleich aussehen. */
@@ -29,7 +31,7 @@ export function progressFileName(userId) {
  * onStatus({ state: 'local' | 'syncing' | 'ok' | 'offline' | 'error', at, lastOk, message })
  * lastOk = Zeitpunkt des letzten erfolgreichen Abgleichs in dieser Sitzung (oder null).
  */
-export function createSync({ gist, userId, store, onStatus = () => {} }) {
+export function createSync({ gist, userId, store, onStatus = () => {}, conflictDelays = CONFLICT_DELAYS }) {
   if (!gist?.token || !gist?.id) {
     onStatus({ state: 'local', lastOk: null });
     return { enabled: false, syncNow: async () => {}, listRevisions: async () => [], readRevision: async () => null, stop() {} };
@@ -66,32 +68,44 @@ export function createSync({ gist, userId, store, onStatus = () => {} }) {
       body,
       keepalive: keepalive && body.length < KEEPALIVE_LIMIT,
     }).then((res) => {
-      if (!res.ok) throw new Error(`Gist schreiben: HTTP ${res.status}`);
+      if (!res.ok) throw Object.assign(new Error(`Gist schreiben: HTTP ${res.status}`), { status: res.status });
       lastRemote = progress;
     });
   }
 
   async function run() {
     status('syncing');
-    try {
-      const remote = await readRemote();
-      const merged = remote ? mergeProgress(store.progress, remote) : store.progress;
-      const mergedJson = stableJson(merged);
-      const changesLocal = mergedJson !== stableJson(store.progress);
-      const changesRemote = !remote || mergedJson !== stableJson(remote);
-      // Lokale Notfallkopie des Stands vor dem Zusammenführen/Schreiben (store.js behält die letzten drei).
-      if (changesLocal || changesRemote) store.saveBackup?.('sync');
-      if (changesLocal) store.replace(merged);
-      if (changesRemote) await writeRemote(merged);
-      else lastRemote = remote;
-      dirty = false;
-      answers = 0;
-      lastOk = Date.now();
-      status('ok', { at: lastOk });
-    } catch (err) {
-      if (navigator.onLine === false) status('offline', { at: Date.now(), message: 'offline' });
-      else status('error', { at: Date.now(), message: err.message });
-      schedule(RETRY_MS);
+    let backedUp = false;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const remote = await readRemote();
+        const merged = remote ? mergeProgress(store.progress, remote) : store.progress;
+        const mergedJson = stableJson(merged);
+        const changesLocal = mergedJson !== stableJson(store.progress);
+        const changesRemote = !remote || mergedJson !== stableJson(remote);
+        // Lokale Notfallkopie des Stands vor dem Zusammenführen/Schreiben (store.js behält die letzten drei).
+        if (!backedUp && (changesLocal || changesRemote)) {
+          store.saveBackup?.('sync');
+          backedUp = true;
+        }
+        if (changesLocal) store.replace(merged);
+        if (changesRemote) await writeRemote(merged);
+        else lastRemote = remote;
+        dirty = false;
+        answers = 0;
+        lastOk = Date.now();
+        status('ok', { at: lastOk });
+        return;
+      } catch (err) {
+        if (err.status === 409 && attempt < conflictDelays.length) {
+          await new Promise((resolve) => setTimeout(resolve, conflictDelays[attempt]));
+          continue;
+        }
+        if (navigator.onLine === false) status('offline', { at: Date.now(), message: 'offline' });
+        else status('error', { at: Date.now(), message: err.message });
+        schedule(RETRY_MS);
+        return;
+      }
     }
   }
 

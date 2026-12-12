@@ -8,6 +8,13 @@ import { mdToHtml } from '../md.js';
 import { WIDE } from '../tools.js';
 import { pageHeader } from './widgets.js';
 
+// Wird die Seite bei offenem Lektionsblatt über die Navigation verlassen, bleibt dessen Verlaufseintrag zurück
+// (gleiche Adresse wie die Frage). Er wird übersprungen, sonst täte ein „Zurück“ sichtbar nichts.
+let openSheets = 0;
+globalThis.window?.addEventListener('popstate', () => {
+  if (history.state?.flaLesson && !openSheets) history.back();
+});
+
 /** Kapitel, Fragen-IDs (im Lernpfad) und Formeln eines Abschnitts. */
 export function lessonInfo(ctx, pv, sectionId, chapterId) {
   const s = ctx.content.section(sectionId);
@@ -86,6 +93,7 @@ export function openLessonSheet(ctx, pv, q, { returnFocus = null } = {}) {
   function teardown() {
     if (!open) return;
     open = false;
+    openSheets -= 1;
     window.removeEventListener('popstate', onPop);
     window.removeEventListener('keydown', onKey, true);
     sheet.remove();
@@ -102,6 +110,7 @@ export function openLessonSheet(ctx, pv, q, { returnFocus = null } = {}) {
     else teardown();
   }
 
+  openSheets += 1;
   history.pushState({ ...(history.state ?? {}), flaLesson: true }, '');
   window.addEventListener('popstate', onPop);
   window.addEventListener('keydown', onKey, true);

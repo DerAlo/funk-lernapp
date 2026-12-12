@@ -138,3 +138,23 @@ test('Ältere Stände: Revisionen auflisten und eigene Datei einer Revision lese
   assert.equal(await sync.readRevision('v1'), null);
   sync.stop();
 });
+
+test('HTTP 409 beim Schreiben wird nach kurzer Pause wiederholt, dauerhaft aber gemeldet', async () => {
+  const gist = fakeGist(null);
+  const inner = globalThis.fetch;
+  let conflicts = 1;
+  globalThis.fetch = async (url, opts = {}) => (opts.method === 'PATCH' && conflicts-- > 0 ? { ok: false, status: 409 } : inner(url, opts));
+  const store = createStore('c409', memoryStorage());
+  store.recordAnswer('NB501', { correct: true }, 1000);
+  const statuses = [];
+  const sync = createSync({ gist: { token: 'tok', id: 'g1' }, userId: USER, store, conflictDelays: [1, 1], onStatus: (s) => statuses.push(s.state) });
+  await sync.syncNow();
+  assert.deepEqual(statuses, ['syncing', 'ok']);
+  assert.equal(gist.patches, 1);
+
+  conflicts = 3;
+  store.recordAnswer('NB502', { correct: true }, 2000);
+  await sync.syncNow();
+  assert.equal(statuses.at(-1), 'error');
+  sync.stop();
+});
