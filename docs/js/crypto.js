@@ -3,11 +3,11 @@
 // Formate:
 // - Blob (content.enc, config.enc): Byte 0 = Formatversion (1), Bytes 1..12 = IV,
 //   Rest = AES-256-GCM-Chiffrat inkl. 16-Byte-Tag. Klartext = gzip(JSON, UTF-8).
-// - users.json: { version, users: { <sha256(name klein)>: { salt, iterations, iv, wrappedKey } },
-//                 invite: { salt, iterations, iv, wrappedKey }   K mit dem Einladungscode gewrappt (optional)
-//                 registry: <Gist-ID>, registryOwner: <GitHub-Login> }   Selbstregistrierte Nutzer (optional)
-//   wrappedKey = AES-GCM(PBKDF2-SHA256(passwort, salt, iterations), K); alles Base64.
-// - users-registry.json im Gist: { version, users: { <sha256(name klein)>: { salt, iterations, iv, wrappedKey, updatedAt } } }
+// - users.json: { version, users: { <sha256(name klein)>: {} },   fest bekannte Namen (ältere Stände: Passwort-Eintrag)
+//                 invite: { salt, iterations, iv, wrappedKey }   K mit dem Zugangscode gewrappt (Gerät entsperren)
+//                 registry: <Gist-ID>, registryOwner: <GitHub-Login> }
+//   wrappedKey = AES-GCM(PBKDF2-SHA256(code, salt, iterations), K); alles Base64.
+// - users-registry.json im Gist: bekannte Namen, siehe registry.js
 
 const subtle = globalThis.crypto.subtle;
 const BLOB_VERSION = 1;

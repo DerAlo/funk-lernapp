@@ -19,8 +19,20 @@ export function barLegend() {
   return h('p', { class: 'legend' }, h('span', { class: 'dot sure' }), 'sicher', h('span', { class: 'dot learned' }), 'gelernt', h('span', { class: 'dot new' }), 'neu');
 }
 
-/** Kapitel des Lernpfads mit Fortschritt; Klick öffnet die freie Kapitelübung. */
-export function chapterList(ctx, pv) {
+/** Aufklappbare Liste der Lektionen eines Kapitels (Links auf #/lektion/<abschnitt>). */
+function lessonLinks(ch) {
+  const lessons = ch.sections.filter((x) => x.showLesson).map((x) => x.section);
+  if (!lessons.length) return null;
+  return h(
+    'details',
+    { class: 'chapter-lessons' },
+    h('summary', { text: lessons.length === 1 ? '1 Lektion' : `${lessons.length} Lektionen` }),
+    h('ol', {}, lessons.map((s) => h('li', {}, h('a', { href: `#/lektion/${encodeURIComponent(s.id)}`, text: s.title })))),
+  );
+}
+
+/** Kapitel des Lernpfads mit Fortschritt; Klick öffnet die freie Kapitelübung. lessons: Lektionen direkt anbieten. */
+export function chapterList(ctx, pv, { lessons = false } = {}) {
   const { store } = ctx;
   return h(
     'ul',
@@ -44,6 +56,7 @@ export function chapterList(ctx, pv) {
           ),
           s.total > 0 && stackBar(s, ch.title),
         ),
+        lessons && lessonLinks(ch),
       );
     }),
   );

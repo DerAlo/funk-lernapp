@@ -1,16 +1,14 @@
-// Selbst registrierte Nutzer: Datei users-registry.json im Sync-Gist.
-// Format: { version: 1, users: { <sha256(name klein)>: { salt, iterations, iv, wrappedKey, updatedAt } } }
-// Die Einträge enthalten nur den mit dem eigenen Passwort eingepackten Inhaltsschlüssel, keine Namen.
+// Bekannte Namen: Datei users-registry.json im Sync-Gist.
+// Format: { version: 1, users: { <sha256(name klein)>: { createdAt, updatedAt } } }
+// Nur Nutzer-IDs, keine Namen. Ältere Einträge (bis Dezember 2026, Anmeldung mit Passwort) enthalten zusätzlich
+// { salt, iterations, iv, wrappedKey }; sie bleiben gültig und zählen weiter als bekannter Name.
 //
-// Lesen ohne Anmeldung (vor dem Login gibt es noch kein Token):
-//   1. GitHub-API ohne Token (CORS erlaubt, mit ?t= aktuell, aber nur 60 Anfragen/Stunde je IP)
-//   2. raw-URL gist.githubusercontent.com/<owner>/<id>/raw/… (CORS erlaubt, ohne Limit, bis 5 min Cache)
-//   3. zuletzt erfolgreich gelesener Stand aus localStorage
-// Schreiben nur mit dem Gist-Token aus config.enc (nach Einladungscode oder Anmeldung).
+// Gelesen und geschrieben wird mit dem Gist-Token aus config.enc: Die Anmeldung braucht ein entsperrtes Gerät,
+// also liegt der Token dann schon vor. Der zuletzt gelesene Stand liegt als Notfallkopie in localStorage
+// (ohne Netz lässt sich so trotzdem prüfen, ob ein Name bekannt ist).
 
 export const REGISTRY_FILE = 'users-registry.json';
 const API = 'https://api.github.com/gists/';
-const RAW = 'https://gist.githubusercontent.com/';
 const CACHE_KEY = 'fla.registry';
 
 export class NameTakenError extends Error {
@@ -24,7 +22,7 @@ export function emptyRegistry() {
 }
 
 function normalizeRegistry(data) {
-  const users = data && typeof data.users === 'object' && !Array.isArray(data.users) ? data.users : {};
+  const users = data && typeof data.users === 'object' && data.users && !Array.isArray(data.users) ? data.users : {};
   return { version: 1, users };
 }
 
@@ -42,15 +40,6 @@ export async function gistFileText(gistJson, fileName) {
   return raw.text();
 }
 
-/** Je Nutzer gewinnt der jüngere Eintrag (updatedAt); nur in einer Liste vorhandene bleiben. */
-export function mergeRegistries(a, b) {
-  const users = { ...(a?.users ?? {}) };
-  for (const [id, entry] of Object.entries(b?.users ?? {})) {
-    if (!users[id] || (entry.updatedAt ?? 0) >= (users[id].updatedAt ?? 0)) users[id] = entry;
-  }
-  return { version: 1, users };
-}
-
 function cacheRegistry(storage, gistId, registry) {
   try {
     storage?.setItem(CACHE_KEY, JSON.stringify({ gist: gistId, at: Date.now(), registry }));
@@ -59,7 +48,8 @@ function cacheRegistry(storage, gistId, registry) {
   }
 }
 
-function cachedRegistry(storage, gistId) {
+/** Zuletzt gelesener Stand der Registry dieses Gists oder null. */
+export function cachedRegistry(gistId, storage = globalThis.localStorage) {
   try {
     const cached = JSON.parse(storage?.getItem(CACHE_KEY) ?? 'null');
     return cached?.gist === gistId ? normalizeRegistry(cached.registry) : null;
@@ -68,73 +58,72 @@ function cachedRegistry(storage, gistId) {
   }
 }
 
-/**
- * Liest die Registry ohne Token. Wirft nur, wenn weder API noch raw-URL noch Cache etwas liefern.
- * @param {{ id: string, owner?: string }} where
- */
-export async function fetchPublicRegistry({ id, owner }, storage = globalThis.localStorage) {
-  const errors = [];
-  // Gelesene Stände können kurz veraltet sein (direkt nach dem Schreiben, CDN der raw-URL). Was dieses Gerät
-  // selbst geschrieben hat (Registrieren, Passwort ändern), liegt im Cache und gewinnt, wenn es jünger ist.
-  const cached = cachedRegistry(storage, id);
-  const remember = (fetched) => {
-    const registry = mergeRegistries(fetched, cached);
-    cacheRegistry(storage, id, registry);
-    return registry;
-  };
-  try {
-    // ?t= umgeht den 60-s-Cache der API (sonst sieht ein anderes Gerät ein geändertes Passwort erst später)
-    const res = await fetch(`${API}${id}?t=${Date.now()}`, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
-    if (!res.ok) throw new Error(`API HTTP ${res.status}`);
-    const text = await gistFileText(await res.json(), REGISTRY_FILE);
-    return remember(text == null ? emptyRegistry() : normalizeRegistry(JSON.parse(text)));
-  } catch (err) {
-    errors.push(err.message);
-  }
-  if (owner) {
-    try {
-      // Der Zeitstempel umgeht Browser-Caches; das CDN von GitHub kann trotzdem bis zu 5 Minuten alt sein.
-      const res = await fetch(`${RAW}${owner}/${id}/raw/${REGISTRY_FILE}?t=${Date.now()}`, { cache: 'no-store' });
-      // 404: Datei gibt es (noch) nicht; nicht cachen, falls nur der Besitzername falsch ist
-      if (res.status === 404) return cached ?? emptyRegistry();
-      if (!res.ok) throw new Error(`raw HTTP ${res.status}`);
-      return remember(normalizeRegistry(await res.json()));
-    } catch (err) {
-      errors.push(err.message);
-    }
-  }
-  if (cached) return cached;
-  throw new Error(`Nutzerliste nicht erreichbar (${errors.join('; ')})`);
-}
-
-/** Liest die Registry mit Token (immer aktuell). */
-export async function readRegistry(gist) {
-  // ?t= auch hier: sonst kann ein bis zu 60 s alter Stand einen frischen Eintrag überschreiben
+async function readGist(gist) {
+  // ?t= umgeht den bis zu 60 s alten API-Cache (sonst überschreibt ein veralteter Stand einen frischen Eintrag)
   const res = await fetch(`${API}${gist.id}?t=${Date.now()}`, { headers: authHeaders(gist.token), cache: 'no-store' });
   if (!res.ok) throw new Error(`Gist lesen: HTTP ${res.status}`);
-  const text = await gistFileText(await res.json(), REGISTRY_FILE);
+  return res.json();
+}
+
+async function registryOf(gistJson) {
+  const text = await gistFileText(gistJson, REGISTRY_FILE);
   return text == null ? emptyRegistry() : normalizeRegistry(JSON.parse(text));
+}
+
+/** Liest die Registry (immer aktuell) und merkt sie als Notfallkopie. */
+export async function readRegistry(gist, storage = globalThis.localStorage) {
+  const registry = await registryOf(await readGist(gist));
+  cacheRegistry(storage, gist.id, registry);
+  return registry;
+}
+
+/**
+ * Ist die Nutzer-ID im Gist bekannt? Ja, wenn sie in der Registry steht oder es ihre Fortschrittsdatei gibt.
+ * Ohne Netz zählt die Notfallkopie der Registry. Liefert { known, offline }.
+ */
+export async function lookupUser(gist, userId, progressFile, storage = globalThis.localStorage) {
+  try {
+    const json = await readGist(gist);
+    const registry = await registryOf(json);
+    cacheRegistry(storage, gist.id, registry);
+    return { known: !!registry.users[userId] || !!json.files?.[progressFile], offline: false };
+  } catch (err) {
+    console.warn(err);
+    return { known: !!cachedRegistry(gist.id, storage)?.users[userId], offline: true };
+  }
 }
 
 /**
  * Trägt einen Nutzer ein oder ändert seinen Eintrag. create = true: vorhandene Einträge nie überschreiben
  * (NameTakenError). Liefert die geschriebene Registry.
  */
-export async function putRegistryEntry(gist, userId, entry, { create = false, now = Date.now(), storage = globalThis.localStorage } = {}) {
-  const registry = await readRegistry(gist);
+export async function putRegistryEntry(gist, userId, entry = {}, { create = false, now = Date.now(), storage = globalThis.localStorage } = {}) {
+  const registry = await readRegistry(gist, storage);
   if (create && registry.users[userId]) throw new NameTakenError();
-  registry.users[userId] = { ...entry, updatedAt: now };
+  registry.users[userId] = { ...registry.users[userId], ...entry, updatedAt: now };
   await writeRegistry(gist, registry);
   cacheRegistry(storage, gist.id, registry);
   return registry;
 }
 
+/** Neuer Name: Eintrag ohne Schlüssel. Steht die ID schon drin, bleibt der Eintrag unverändert (false). */
+export async function registerUser(gist, userId, { now = Date.now(), storage = globalThis.localStorage } = {}) {
+  try {
+    await putRegistryEntry(gist, userId, { createdAt: now }, { create: true, now, storage });
+    return true;
+  } catch (err) {
+    if (err instanceof NameTakenError) return false;
+    throw err;
+  }
+}
+
 /** Entfernt einen Eintrag (für Aufräumen und Tests). */
-export async function removeRegistryEntry(gist, userId) {
-  const registry = await readRegistry(gist);
+export async function removeRegistryEntry(gist, userId, storage = globalThis.localStorage) {
+  const registry = await readRegistry(gist, storage);
   if (!registry.users[userId]) return false;
   delete registry.users[userId];
   await writeRegistry(gist, registry);
+  cacheRegistry(storage, gist.id, registry);
   return true;
 }
 

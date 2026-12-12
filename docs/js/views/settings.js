@@ -1,7 +1,7 @@
-// Einstellungen: Lernpfad, Lernrhythmus, Werkzeuge, Synchronisation, Konto.
+// Einstellungen: Lernpfad, Lernrhythmus, Werkzeuge, Synchronisation, Name und Gerät.
 import { formatTime, h } from '../dom.js';
 import { countStates, recommendedNewPerDay } from '../srs.js';
-import { backupSection, passwordForm } from './backup.js';
+import { backupSection } from './backup.js';
 import { pathChooser } from './onboarding.js';
 import { pageHeader } from './widgets.js';
 
@@ -130,14 +130,44 @@ export function renderSettings(main, ctx) {
       ctx.sync.enabled && h('button', { class: 'btn', type: 'button', text: 'Jetzt synchronisieren', onclick: () => ctx.sync.syncNow() }),
     ),
     backupSection(ctx),
-    h(
-      'section',
-      { class: 'card' },
-      h('h2', { text: 'Konto' }),
-      h('p', { text: `Angemeldet als ${user.name}.` }),
-      h('button', { class: 'btn', type: 'button', text: 'Abmelden', onclick: () => ctx.logout() }),
-      passwordForm(ctx),
-    ),
+    accountSection(ctx, user),
   );
   return () => document.removeEventListener('fla:sync', onSync);
+}
+
+/** Name wechseln (Gerät bleibt entsperrt) und Gerät vergessen (mit Bestätigung im Seiteninhalt). */
+function accountSection(ctx, user) {
+  const forgetButton = h('button', { class: 'btn quiet', type: 'button', text: 'Dieses Gerät vergessen …', onclick: () => toggleConfirm(true) });
+  const confirm = h(
+    'div',
+    { class: 'account-confirm', hidden: true },
+    h('p', {
+      class: 'small confirm-text',
+      text: 'Gerät vergessen? Der gespeicherte Schlüssel wird gelöscht; zum nächsten Anmelden braucht dieses Gerät wieder den Zugangscode. Dein Fortschritt bleibt im Gist erhalten.',
+    }),
+    h(
+      'div',
+      { class: 'actions' },
+      h('button', { class: 'btn danger', type: 'button', text: 'Ja, Gerät vergessen', onclick: (e) => ((e.currentTarget.disabled = true), ctx.forgetDevice()) }),
+      h('button', { class: 'btn', type: 'button', text: 'Abbrechen', onclick: () => toggleConfirm(false) }),
+    ),
+  );
+  function toggleConfirm(open) {
+    confirm.hidden = !open;
+    forgetButton.hidden = open;
+  }
+  return h(
+    'section',
+    { class: 'card', id: 'konto' },
+    h('h2', { text: 'Name und Gerät' }),
+    h('p', { text: `Angemeldet als ${user.name}.` }),
+    h('p', { class: 'muted small', text: 'Dieses Gerät ist mit dem Zugangscode entsperrt; zum Anmelden reicht der Name. Unter einem anderen Namen lernt jemand anderes mit eigenem Fortschritt.' }),
+    h(
+      'div',
+      { class: 'actions' },
+      h('button', { class: 'btn', type: 'button', text: 'Name wechseln', onclick: (e) => ((e.currentTarget.disabled = true), ctx.logout()) }),
+      forgetButton,
+    ),
+    confirm,
+  );
 }

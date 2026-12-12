@@ -47,7 +47,8 @@ test('Base64-Helfer: Rundreise auch für große Daten', () => {
 // Mit Nutzer test/test über dessen Passwort, sonst (Nutzer entfernt) über build/content-key.b64.
 test('Gebautes Paket in docs/data lässt sich öffnen (600000 Iterationen)', { skip: !existsSync(paths.usersJson) }, async () => {
   const users = JSON.parse(readFileSync(paths.usersJson, 'utf8'));
-  for (const e of [...Object.values(users.users), ...(users.invite ? [users.invite] : [])]) assert.equal(e.iterations, 600000);
+  // users-Einträge: {} (nur bekannter Name) oder noch ein alter Passwort-Eintrag
+  for (const e of [...Object.values(users.users).filter((x) => x.wrappedKey), ...(users.invite ? [users.invite] : [])]) assert.equal(e.iterations, 600000);
   const entry = users.users[await browser.userId('test')];
   let raw;
   if (entry) raw = await browser.unwrapContentKey(entry, 'test');

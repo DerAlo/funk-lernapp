@@ -80,3 +80,16 @@ test('Store: Antworten mit Tageszählern und Verlauf, Einstellungen, Marken, Per
   assert.equal(again.progress.exams.N[0].right, 20);
   assert.equal(createStore('anderer', storage).entry('NA101'), undefined);
 });
+
+test('Mehrere Namen auf einem Gerät: Fortschritt je Nutzer-ID getrennt', () => {
+  const storage = memoryStorage();
+  const alfons = createStore('7d9a743f9802763d', storage);
+  alfons.recordAnswer('q1', { correct: true }, { now: 1000 });
+  const other = createStore('0123456789abcdef', storage);
+  assert.deepEqual(other.progress.questions, {}, 'anderer Name sieht nichts');
+  other.recordAnswer('q2', { correct: false }, { now: 2000 });
+  const again = createStore('7d9a743f9802763d', storage);
+  assert.deepEqual(Object.keys(again.progress.questions), ['q1']);
+  assert.ok(storage.getItem('fla.progress.7d9a743f9802763d'));
+  assert.ok(storage.getItem('fla.progress.0123456789abcdef'));
+});

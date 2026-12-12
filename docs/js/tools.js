@@ -11,12 +11,15 @@ import { createNotepad } from './notepad.js';
 
 export const WIDE = matchMedia('(min-width: 1100px)');
 const LAYOUT_KEY = 'fla.layout';
-const DEFAULT_LAYOUT = { qW: 460, fsW: 0.5, calcH: 0.62, collapsed: {} };
+const DEFAULT_LAYOUT = { qW: 460, fsW: 0.5, calcH: 0.72, collapsed: {} };
 const SHORTCUTS = { f: 'formulas', r: 'calc', n: 'notes' };
 
 function loadLayout() {
   try {
-    return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') };
+    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}');
+    // Alter Standard (0,62) war für den neuen Rechner zu niedrig: ungeänderte Werte anheben.
+    if (saved.calcH === 0.62) delete saved.calcH;
+    return { ...DEFAULT_LAYOUT, ...saved };
   } catch {
     return { ...DEFAULT_LAYOUT };
   }

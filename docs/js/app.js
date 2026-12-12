@@ -1,5 +1,5 @@
 // Einstieg: Anmeldung, Pfadwahl, dann Navigation über den URL-Hash.
-import { logout, restoreSession } from './auth.js';
+import { forgetDevice, LoginError, logout, parseAccessCode, restoreSession, unlockDevice } from './auth.js';
 import { createContent } from './content.js';
 import { clear, focusQuietly, h } from './dom.js';
 import { createStore } from './store.js';
@@ -9,6 +9,7 @@ import { createTools } from './tools.js';
 import { renderChapters } from './views/chapters.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderExamOverview } from './views/exam.js';
+import { renderLessonPage } from './views/lesson.js';
 import { renderLogin } from './views/login.js';
 import { renderOnboarding } from './views/onboarding.js';
 import { renderAbout, renderLernplan } from './views/pages.js';
@@ -37,7 +38,7 @@ const NAV = [
   ['ueber', 'Über', false],
 ];
 
-let ctx = null; // { user, content, store, config, sync, tools, syncStatus, pathView(), logout() }
+let ctx = null; // { user, content, store, config, sync, tools, syncStatus, pathView(), logout(), forgetDevice() }
 let cleanupView = null;
 
 function route() {
@@ -53,6 +54,7 @@ const VIEWS = {
   schwachstellen: () => renderSession(main, ctx, { mode: 'weak' }),
   pruefung: (arg) => (arg ? renderSession(main, ctx, { mode: 'exam', teil: arg }) : renderExamOverview(main, ctx)),
   kapitel: (arg) => (arg ? renderSession(main, ctx, { mode: 'chapter', chapterId: arg }) : renderChapters(main, ctx)),
+  lektion: (arg) => renderLessonPage(main, ctx, arg),
   lernplan: (arg) => renderLernplan(main, ctx, arg),
   einstellungen: () => renderSettings(main, ctx),
   ueber: () => renderAbout(main, ctx),
@@ -71,8 +73,9 @@ function render() {
   }
   if (path === 'pruefung' && arg && !ctx.pathView().teile.includes(arg)) arg = '';
   cleanupView = (VIEWS[path] ?? VIEWS[''])(arg) ?? null;
+  const navPath = path === 'lektion' ? 'kapitel' : path;
   for (const a of document.querySelectorAll('nav a[data-path]')) {
-    if (a.dataset.path === path) a.setAttribute('aria-current', 'page');
+    if (a.dataset.path === navPath) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
   window.scrollTo(0, 0);
@@ -99,17 +102,22 @@ function start({ user, content: raw, config }) {
   ctx.pathView = () => content.forPath(store.setting('path'));
   ctx.tools = createTools(document.getElementById('tools'), ctx);
   ctx.sync = createSync({ gist: config.gist, userId: user.id, store, onStatus: showSyncStatus });
-  ctx.logout = () => {
+  // Vor dem Verlassen noch abgleichen; „Name wechseln“ behält den Geräteschlüssel, „Gerät vergessen“ nicht.
+  const leave = (clearStorage) =>
     ctx.sync.syncNow().finally(() => {
-      logout();
+      clearStorage();
       location.hash = '';
       location.reload();
     });
-  };
+  ctx.logout = () => leave(logout);
+  ctx.forgetDevice = () => leave(forgetDevice);
 
   const link = ([path, label]) => h('a', { href: `#/${path}`, text: label, dataset: { path } });
   mainnav.replaceChildren(...NAV.filter((n) => n[2]).map(link));
-  menu.replaceChildren(...NAV.map(link));
+  menu.replaceChildren(
+    ...NAV.map(link),
+    h('button', { class: 'menu-action', type: 'button', text: 'Name wechseln', title: `Angemeldet als ${user.name}`, onclick: () => ctx.logout() }),
+  );
   bottomnav.replaceChildren(
     ...NAV.filter((n) => ['', 'lernen', 'wiederholen'].includes(n[0])).map(link),
     h('button', { type: 'button', text: 'Mehr', 'aria-controls': 'menu', onclick: (e) => (e.stopPropagation(), toggleMenu('bottom')) }),
@@ -139,7 +147,34 @@ document.addEventListener('click', (e) => {
   if (!menu.contains(e.target) || e.target.closest('.menu a')) closeMenu();
 });
 
+/**
+ * Zugangscode aus dem Link (#code=…): sofort aus der Adresszeile nehmen (replaceState ersetzt den Verlaufseintrag,
+ * der Code landet so weder im Verlauf noch in Lesezeichen) und das Gerät damit entsperren.
+ * Liefert null (kein Code) oder { unlocked } bzw. { error }.
+ */
+async function takeCodeFromUrl() {
+  const code = parseAccessCode(location.hash);
+  if (!code) return null;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  try {
+    await unlockDevice(code);
+    return { unlocked: true };
+  } catch (err) {
+    return { error: err instanceof LoginError ? 'Der Zugangscode im Link stimmt nicht. Bitte von Hand eingeben.' : `Entsperren fehlgeschlagen: ${err.message}` };
+  }
+}
+
+// Link mit Code in einen schon offenen Tab eingefügt: Code ebenso abfangen (läuft vor dem Router).
+window.addEventListener('hashchange', async () => {
+  const result = await takeCodeFromUrl();
+  if (result && !ctx) {
+    clear(main);
+    renderLogin(main, start, result);
+  }
+});
+
 async function boot() {
+  const fromLink = await takeCodeFromUrl();
   try {
     const session = await restoreSession();
     if (session) return start(session);
@@ -148,7 +183,7 @@ async function boot() {
     return;
   }
   clear(main);
-  renderLogin(main, start);
+  renderLogin(main, start, fromLink ?? {});
 }
 
 boot();

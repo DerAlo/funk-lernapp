@@ -1,85 +1,132 @@
-import { login, LoginError, MIN_PASSWORD, register } from '../auth.js';
+// Anmeldefenster: nur der Name. Beim ersten Mal auf einem Gerät zusätzlich der Zugangscode.
+// Unbekannte Namen werden im Formular bestätigt (gegen Tippfehler, die sonst ein leeres Profil anlegen).
+import { DeviceLockedError, deviceNames, hasDeviceKey, login, LoginError, NAME_MAX, unlockDevice, UnknownNameError } from '../auth.js';
 import { h } from '../dom.js';
 
 function heading() {
   return h('h1', {}, 'Funk A', h('span', { class: 'muted', text: ' · Amateurfunk Klasse A' }));
 }
 
-/** Gemeinsamer Ablauf für Absenden: Knopf sperren, Fehler zeigen. */
-function handleSubmit(form, button, error, busyText, action) {
-  const idleText = button.textContent;
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    error.hidden = true;
-    button.disabled = true;
-    button.textContent = busyText;
-    try {
-      await action(new FormData(form));
-    } catch (err) {
-      error.textContent = err instanceof LoginError ? err.message : `Fehlgeschlagen: ${err.message}`;
-      error.hidden = false;
-      button.disabled = false;
-      button.textContent = idleText;
-    }
-  });
-}
+const errorText = (err) => (err instanceof LoginError ? err.message : `Fehlgeschlagen: ${err.message}`);
 
-export function renderLogin(main, onSuccess) {
+/**
+ * opts.error: Meldung, die gleich angezeigt wird (z. B. falscher Code im Link);
+ * opts.unlocked: Gerät wurde eben über den Link entsperrt.
+ */
+export function renderLogin(main, onSuccess, { error: initialError = null, unlocked = false } = {}) {
   const wrap = h('div', { class: 'login-wrap' });
   main.append(wrap);
-  showLogin();
+  show(initialError, unlocked);
 
-  function showLogin() {
-    const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
-    const button = h('button', { class: 'btn primary block', type: 'submit', text: 'Anmelden' });
-    const form = h(
-      'form',
-      { class: 'card login', autocomplete: 'on' },
-      heading(),
-      h('label', { class: 'field' }, 'Name', h('input', { name: 'name', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true })),
-      h('label', { class: 'field' }, 'Passwort', h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true })),
-      h('label', { class: 'check' }, h('input', { name: 'remember', type: 'checkbox', checked: true }), 'Angemeldet bleiben'),
-      error,
-      button,
-      h('p', { class: 'login-switch small' }, 'Neu hier? ', h('button', { class: 'link-button', type: 'button', text: 'Mit Einladungscode registrieren', onclick: showRegister })),
+  function show(message, justUnlocked) {
+    const needsCode = !hasDeviceKey();
+    const error = h('p', { class: 'form-error', role: 'alert', hidden: !message, text: message ?? '' });
+    const button = h('button', { class: 'btn primary block', type: 'submit', text: needsCode ? 'Entsperren und weiter' : 'Weiter' });
+    const nameInput = h('input', { name: 'name', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, maxlength: String(NAME_MAX) });
+    const codeInput = needsCode && h('input', { name: 'code', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true });
+    const confirmText = h('p', { class: 'confirm-text' });
+    const confirmBox = h(
+      'div',
+      { class: 'login-confirm', role: 'alertdialog', 'aria-live': 'assertive', hidden: true },
+      confirmText,
+      h(
+        'div',
+        { class: 'actions' },
+        h('button', { class: 'btn primary', type: 'button', text: 'Ja, neu anlegen', onclick: () => submit({ create: true }) }),
+        h('button', { class: 'btn', type: 'button', text: 'Nein, Namen korrigieren', onclick: cancelConfirm }),
+      ),
     );
-    handleSubmit(form, button, error, 'Wird entschlüsselt …', async (data) => {
-      onSuccess(await login(data.get('name'), data.get('password'), data.get('remember') === 'on'));
-    });
-    wrap.replaceChildren(form);
-    form.elements.name.focus();
-  }
-
-  function showRegister() {
-    const error = h('p', { class: 'form-error', role: 'alert', hidden: true });
-    const button = h('button', { class: 'btn primary block', type: 'submit', text: 'Registrieren' });
-    const form = h(
-      'form',
-      { class: 'card login', autocomplete: 'on' },
-      heading(),
-      h('h2', { text: 'Registrieren' }),
-      h('p', { class: 'muted small', text: 'Den Einladungscode bekommst du von dem, der dich eingeladen hat. Name und Passwort wählst du selbst; damit meldest du dich künftig an und dein Fortschritt wird gespeichert.' }),
-      h('label', { class: 'field' }, 'Einladungscode', h('input', { name: 'invite', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true })),
-      h('label', { class: 'field' }, 'Name', h('input', { name: 'name', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, minlength: '2', maxlength: '40' })),
-      h('label', { class: 'field' }, `Passwort (mindestens ${MIN_PASSWORD} Zeichen)`, h('input', { name: 'password', type: 'password', autocomplete: 'new-password', required: true, minlength: String(MIN_PASSWORD) })),
-      h('label', { class: 'field' }, 'Passwort wiederholen', h('input', { name: 'repeat', type: 'password', autocomplete: 'new-password', required: true })),
-      h('label', { class: 'check' }, h('input', { name: 'remember', type: 'checkbox', checked: true }), 'Angemeldet bleiben'),
-      error,
-      button,
-      h('p', { class: 'login-switch small' }, h('button', { class: 'link-button', type: 'button', text: 'Zurück zur Anmeldung', onclick: showLogin })),
-    );
-    handleSubmit(form, button, error, 'Wird eingerichtet …', async (data) => {
-      onSuccess(
-        await register({
-          invite: data.get('invite'),
-          name: data.get('name'),
-          password: data.get('password'),
-          repeat: data.get('repeat'),
-          remember: data.get('remember') === 'on',
-        }),
+    const names = deviceNames();
+    const recent =
+      !needsCode &&
+      names.length > 0 &&
+      h(
+        'div',
+        { class: 'login-recent' },
+        h('span', { class: 'muted small', text: 'Auf diesem Gerät:' }),
+        names.map((n) =>
+          h('button', {
+            class: 'chip',
+            type: 'button',
+            text: n,
+            onclick: () => {
+              nameInput.value = n;
+              submit();
+            },
+          }),
+        ),
       );
+
+    const form = h(
+      'form',
+      { class: 'card login', autocomplete: 'on' },
+      heading(),
+      justUnlocked && !needsCode && h('p', { class: 'notice small', role: 'status', text: 'Dieses Gerät ist entsperrt. Ab jetzt reicht dein Name.' }),
+      needsCode &&
+        h('p', { class: 'muted small', text: 'Beim ersten Mal auf diesem Gerät brauchst du den Zugangscode (steht auch im Einladungslink). Danach reicht dein Name.' }),
+      needsCode && h('label', { class: 'field' }, 'Zugangscode', codeInput),
+      h('label', { class: 'field' }, 'Dein Name', nameInput),
+      recent,
+      error,
+      confirmBox,
+      button,
+    );
+    nameInput.addEventListener('input', () => {
+      if (!confirmBox.hidden) cancelConfirm(false);
+    });
+
+    let busy = false;
+    async function submit({ create = false } = {}) {
+      if (busy) return;
+      busy = true;
+      error.hidden = true;
+      const idle = button.textContent;
+      button.disabled = true;
+      for (const b of confirmBox.querySelectorAll('button')) b.disabled = true;
+      button.textContent = codeInput && !hasDeviceKey() ? 'Wird entsperrt …' : 'Wird geladen …';
+      try {
+        if (codeInput && !hasDeviceKey()) {
+          await unlockDevice(codeInput.value);
+          // Code stimmt: Feld bleibt sichtbar, aber gesperrt, falls gleich noch der Name nachgefragt wird.
+          codeInput.disabled = true;
+        }
+        onSuccess(await login(nameInput.value, { create }));
+        return;
+      } catch (err) {
+        if (err instanceof DeviceLockedError) return show(err.message);
+        if (err instanceof UnknownNameError) {
+          confirmText.textContent = `Profil „${err.profile}“ gibt es noch nicht. Neu anlegen?${err.offline ? ' (Ohne Netz lässt sich nicht prüfen, ob es den Namen auf einem anderen Gerät schon gibt.)' : ''}`;
+          confirmBox.hidden = false;
+          button.hidden = true;
+        } else {
+          error.textContent = errorText(err);
+          error.hidden = false;
+          cancelConfirm(false);
+        }
+      } finally {
+        busy = false;
+        button.disabled = false;
+        button.textContent = idle;
+        for (const b of confirmBox.querySelectorAll('button')) b.disabled = false;
+        // Erst jetzt fokussieren: Solange die Knöpfe gesperrt sind, greift focus() nicht (Enter = „Ja“).
+        if (!confirmBox.hidden && confirmBox.isConnected) confirmBox.querySelector('.btn.primary').focus();
+      }
+    }
+
+    function cancelConfirm(focus = true) {
+      confirmBox.hidden = true;
+      button.hidden = false;
+      if (focus) {
+        nameInput.focus();
+        nameInput.select();
+      }
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      submit();
     });
     wrap.replaceChildren(form);
-    form.elements.invite.focus();
+    (codeInput || nameInput).focus();
   }
 }

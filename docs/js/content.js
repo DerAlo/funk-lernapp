@@ -90,6 +90,8 @@ export function createContent(raw) {
     forPath,
     question: (id) => questions[id],
     section: (id) => sections.get(id),
+    /** Hat der Abschnitt eine Lektion (Lehrtext, Kernpunkte, Merkhilfen oder Lernhinweis)? */
+    hasLesson: (id) => !!sections.get(id) && hasLesson(sections.get(id)),
     sourceLabel: (key) => raw.sources?.[key]?.title ?? SOURCE_LABELS[String(key).toLowerCase()] ?? key,
     sourceUrl: (key) => raw.sources?.[key]?.url ?? null,
     sources: raw.sources ?? {},

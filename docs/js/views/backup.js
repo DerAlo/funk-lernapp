@@ -1,5 +1,4 @@
-// Einstellungen → Sicherung (Export/Import, ältere Stände aus dem Gist, Notfallkopien) und Passwort ändern.
-import { changePassword, LoginError, MIN_PASSWORD } from '../auth.js';
+// Einstellungen → Sicherung (Export/Import, ältere Stände aus dem Gist, Notfallkopien).
 import { exportFile, parseImport, replaceProgress, summarize } from '../backup.js';
 import { h } from '../dom.js';
 import { mastery } from '../srs.js';
@@ -192,43 +191,4 @@ export function backupSection(ctx) {
   );
   if (message) requestAnimationFrame(() => section.scrollIntoView({ block: 'start' }));
   return section;
-}
-
-/** Formular „Passwort ändern“ (nur mit Gist-Sync, der neue Eintrag landet in users-registry.json). */
-export function passwordForm(ctx) {
-  if (!ctx.config?.gist?.token) return null;
-  const note = h('p', { class: 'small', role: 'status', hidden: true });
-  const button = h('button', { class: 'btn', type: 'submit', text: 'Passwort ändern' });
-  const field = (label, name, autocomplete) => h('label', { class: 'field' }, label, h('input', { name, type: 'password', autocomplete, required: true }));
-  const form = h(
-    'form',
-    { class: 'password-form' },
-    h('h3', { text: 'Passwort ändern' }),
-    h('input', { name: 'username', autocomplete: 'username', value: ctx.user.name, hidden: true, readonly: true }),
-    field('Bisheriges Passwort', 'current', 'current-password'),
-    field(`Neues Passwort (mindestens ${MIN_PASSWORD} Zeichen)`, 'password', 'new-password'),
-    field('Neues Passwort wiederholen', 'repeat', 'new-password'),
-    note,
-    button,
-  );
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const data = new FormData(form);
-    note.hidden = true;
-    button.disabled = true;
-    button.textContent = 'Wird gespeichert …';
-    try {
-      await changePassword({ user: ctx.user, gist: ctx.config.gist, current: data.get('current'), password: data.get('password'), repeat: data.get('repeat') });
-      form.reset();
-      note.className = 'small notice';
-      note.textContent = 'Passwort geändert. Es gilt ab der nächsten Anmeldung auf allen Geräten.';
-    } catch (err) {
-      note.className = 'small form-error';
-      note.textContent = err instanceof LoginError ? err.message : `Ändern fehlgeschlagen: ${err.message}`;
-    }
-    note.hidden = false;
-    button.disabled = false;
-    button.textContent = 'Passwort ändern';
-  });
-  return form;
 }

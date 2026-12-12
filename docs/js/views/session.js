@@ -2,11 +2,11 @@
 // learn: Lernpfad (flow.nextLearnStep); review/calc/weak/chapter/practice: feste Schrittliste; exam: Teilsimulation.
 import { EXAM, TEILE } from '../content.js';
 import { clear, h } from '../dom.js';
-import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, sectionFormulas, weakQueue } from '../flow.js';
-import { formulaCards } from '../formula-cards.js';
+import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, weakQueue } from '../flow.js';
 import { mdInline, mdToHtml } from '../md.js';
 import { chapterMark, sectionMark } from '../store.js';
 import { countStates, dayString, mastery, stageInfo, stageText } from '../srs.js';
+import { lessonBody, lessonInfo, openLessonSheet } from './lesson.js';
 import { renderQuestion } from './question.js';
 import { pageHeader, stackBar } from './widgets.js';
 
@@ -50,6 +50,7 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
   let ignoreLimit = false;
   const calcIntroShown = new Set();
   let view = null;
+  let lessonSheet = null; // offene Lektion über der Frage
   let timer = null;
 
   const snapshot = (progress) => {
@@ -58,6 +59,8 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
   };
 
   function show(...nodes) {
+    lessonSheet?.destroy();
+    lessonSheet = null;
     view?.destroy?.();
     view = null;
     clear(body).append(...nodes.filter(Boolean));
@@ -111,32 +114,15 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
   // ---- Lektion ----
 
   function showLesson({ sectionId, chapterId: chId, first }) {
-    const s = ctx.content.section(sectionId);
-    const ch = pv.chapter(chId ?? pv.chapterOf(s.questionIds?.[0]));
-    const ids = ch?.sections.find((x) => x.section.id === sectionId)?.questionIds ?? s.questionIds ?? [];
-    const count = ids.length;
-    // Formeln des Abschnitts: Vereinigung der Formeln seiner Fragen; der Arbeitsplatz springt zur ersten.
-    const formulas = sectionFormulas(ids.map((id) => pv.question(id) ?? ctx.content.question(id)));
-    tools.attach(null, { formulas });
-    status.textContent = ch ? ch.title : '';
+    const info = lessonInfo(ctx, pv, sectionId, chId);
+    tools.attach(null, { formulas: info.formulas });
+    status.textContent = info.ch ? info.ch.title : '';
+    const count = info.ids.length;
     show(
       h(
         'article',
         { class: 'card lesson' },
-        h('p', { class: 'eyebrow', text: ch ? `Lektion · ${ch.title}` : 'Lektion' }),
-        first && ch?.abstract && h('div', { class: 'abstract', html: mdToHtml(ch.abstract) }),
-        h('h2', { text: s.title }),
-        s.lernhinweis && h('div', { class: 'lernhinweis', html: mdToHtml(s.lernhinweis) }),
-        s.lessonHtml && h('div', { class: 'prose', html: s.lessonHtml }),
-        formulas.length > 0 && formulaCards(formulas, tools, store.setting('formulaCards')),
-        (s.kernpunkte?.length > 0 || s.merkhilfen?.length > 0) &&
-          h(
-            'section',
-            { class: 'key-card' },
-            s.kernpunkte?.length > 0 && h('h3', { text: 'Kernpunkte' }),
-            s.kernpunkte?.length > 0 && h('ul', { class: 'kernpunkte' }, s.kernpunkte.map((k) => h('li', { html: mdToHtml(k) }))),
-            ...(s.merkhilfen ?? []).map((m) => h('div', { class: 'mnemonic' }, h('span', { class: 'mnemonic-label', text: 'Merkhilfe' }), h('div', { html: mdToHtml(m.md) }))),
-          ),
+        ...lessonBody(ctx, info, { first }),
         h(
           'div',
           { class: 'actions' },
@@ -182,6 +168,14 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
     const card = renderQuestion(q, ctx, {
       exam: mode === 'exam',
       label: LABELS[reason],
+      // Lektion zum Abschnitt der Frage; zählt weder als Antwort noch als Hilfe (nicht in der Simulation)
+      onLesson:
+        mode === 'exam' || !ctx.content.hasLesson(q.section)
+          ? null
+          : (button) => {
+              lessonSheet?.destroy();
+              lessonSheet = openLessonSheet(ctx, pv, q, { returnFocus: button });
+            },
       onAnswer: (r) => {
         answered += 1;
         if (!isRetry) results.push({ id, correct: r.correct });
@@ -378,6 +372,7 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
   next();
   return () => {
     clearInterval(timer);
+    lessonSheet?.destroy();
     view?.destroy?.();
     tools.detach();
   };
