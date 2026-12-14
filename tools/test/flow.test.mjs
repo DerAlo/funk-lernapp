@@ -82,6 +82,17 @@ test('Lernfluss: fällige Wiederholungen zuerst am Block, dann Neues bis zum Tag
   assert.equal(nextLearnStep(N, p, settings(), { ignoreLimit: true }, TODAY).step.id, 'n2');
 });
 
+test('Lernfluss: eine zurückgestellte Wiederholung kommt nicht sofort wieder', () => {
+  const p = emptyProgress();
+  p.marks[sectionMark('s1')] = { lessonAt: 1 };
+  p.questions.n2 = seen(1, '2026-12-06', { deferred: true });
+  p.questions.n1 = seen(1, '2026-12-07');
+  assert.deepEqual(nextLearnStep(N, p, settings(), {}, TODAY).step, { type: 'question', id: 'n1', reason: 'review' });
+  p.questions.n1 = seen(2, '2026-12-20');
+  assert.deepEqual(nextLearnStep(N, p, settings(), {}, TODAY).step.sectionId, 's2', 'weiter mit Neuem');
+  assert.deepEqual(calcQueue(N, p), ['n2'], 'wartet im Modus Rechenaufgaben');
+});
+
 test('Tageslimit: heute schon Wiederholtes zählt weiter zum Rückstand', () => {
   const at = new Date(`${TODAY}T12:00:00`).getTime();
   const pv = { questionIds: Array.from({ length: 150 }, (_, i) => `q${i}`) };

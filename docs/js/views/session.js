@@ -104,7 +104,7 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
   function updateStatus(id, reason, afterAnswer = false) {
     if (mode === 'learn' && reason === 'review') {
       // Wiederholungen zählen für sich: erledigte plus noch fällige (die aktuelle ist bis zur Antwort fällig)
-      const dueLeft = reviewQueue(pv, store.progress, { chapters: treatedChapters(pv, store.progress) }).length;
+      const dueLeft = reviewQueue(pv, store.progress, { chapters: treatedChapters(pv, store.progress), skipDeferred: true }).length;
       status.textContent = `Wiederholung ${reviewsDone + (afterAnswer ? 0 : 1)} von ${reviewsDone + dueLeft}`;
     } else if (mode === 'learn') {
       const ch = pv.chapter(pv.chapterOf(id));

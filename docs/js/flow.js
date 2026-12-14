@@ -29,9 +29,14 @@ export function currentChapter(pv, progress) {
   return pv.chapters.find((ch) => !progress.marks[chapterMark(pv.id, ch.id)]?.doneAt) ?? null;
 }
 
-/** Fällige Wiederholungen; ohne random am längsten fällige zuerst, sonst gemischt. */
-export function reviewQueue(pv, progress, { today = dayString(), chapters = null, random = null } = {}) {
-  const ids = pv.questionIds.filter((id) => isDue(progress.questions[id], today) && (!chapters || chapters.has(pv.chapterOf(id))));
+/**
+ * Fällige Wiederholungen; ohne random am längsten fällige zuerst, sonst gemischt.
+ * skipDeferred: ohne die mit „Später rechnen“ zurückgestellten (die warten im Modus „Rechenaufgaben“).
+ */
+export function reviewQueue(pv, progress, { today = dayString(), chapters = null, random = null, skipDeferred = false } = {}) {
+  const ids = pv.questionIds.filter(
+    (id) => isDue(progress.questions[id], today) && (!chapters || chapters.has(pv.chapterOf(id))) && !(skipDeferred && progress.questions[id].deferred),
+  );
   if (random) return shuffle(ids, random);
   return ids.sort((a, b) => progress.questions[a].due.localeCompare(progress.questions[b].due));
 }
@@ -119,7 +124,7 @@ export function examQueue(pv, teil, size = 25, random = Math.random) {
  */
 export function nextLearnStep(pv, progress, settings, state = {}, today = dayString()) {
   const defer = [];
-  const due = reviewQueue(pv, progress, { today, chapters: treatedChapters(pv, progress) });
+  const due = reviewQueue(pv, progress, { today, chapters: treatedChapters(pv, progress), skipDeferred: true });
   const review = due.length ? { type: 'question', id: due[0], reason: 'review' } : null;
   if (review) return { step: review, defer };
 
