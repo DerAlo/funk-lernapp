@@ -2,7 +2,7 @@
 // learn: Lernpfad (flow.nextLearnStep); review/calc/weak/chapter/practice: feste Schrittliste; exam: Teilsimulation.
 import { EXAM, TEILE } from '../content.js';
 import { clear, h } from '../dom.js';
-import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, treatedChapters, weakQueue } from '../flow.js';
+import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewedToday, reviewQueue, treatedChapters, weakQueue } from '../flow.js';
 import { mdInline, mdToHtml } from '../md.js';
 import { chapterMark, sectionMark } from '../store.js';
 import { countStates, dayString, mastery, stageInfo, stageText } from '../srs.js';
@@ -69,7 +69,7 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
 
   function baseStep() {
     if (mode === 'learn') {
-      const settings = { calcMode: store.setting('calcMode'), newPerDay: store.setting('newPerDay') };
+      const settings = Object.fromEntries(['calcMode', 'newPerDay', 'dayRound', 'roundNew', 'roundReviews'].map((k) => [k, store.setting(k)]));
       const { step, defer } = nextLearnStep(pv, store.progress, settings, { ignoreLimit });
       for (const id of defer) store.setDeferred(id, true);
       if (defer.length) toast(`${defer.length} Rechenaufgabe${defer.length > 1 ? 'n' : ''} für später zurückgestellt`);
@@ -97,15 +97,23 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
       return showQuestion(step.id, step.reason);
     }
     if (step.type === 'summary') return showSummary(pv.chapter(step.chapterId));
-    if (step.type === 'limit') return showLimit(step.newToday);
+    if (step.type === 'limit') return showLimit(step);
     return mode === 'exam' ? finishExam() : showEnd(step.type === 'done');
   }
+
+  const inRound = () => store.setting('dayRound') && !ignoreLimit;
 
   function updateStatus(id, reason, afterAnswer = false) {
     if (mode === 'learn' && reason === 'review') {
       // Wiederholungen zählen für sich: erledigte plus noch fällige (die aktuelle ist bis zur Antwort fällig)
       const dueLeft = reviewQueue(pv, store.progress, { chapters: treatedChapters(pv, store.progress), skipDeferred: true }).length;
-      status.textContent = `Wiederholung ${reviewsDone + (afterAnswer ? 0 : 1)} von ${reviewsDone + dueLeft}`;
+      if (inRound()) {
+        const done = reviewedToday(pv, store.progress);
+        status.textContent = `Wiederholung ${done + (afterAnswer ? 0 : 1)} von ${Math.min(store.setting('roundReviews'), done + dueLeft)}`;
+      } else status.textContent = `Wiederholung ${reviewsDone + (afterAnswer ? 0 : 1)} von ${reviewsDone + dueLeft}`;
+    } else if (mode === 'learn' && inRound() && reason !== 'retry') {
+      const n = (store.progress.activity[dayString()]?.new ?? 0) + (afterAnswer ? 0 : 1);
+      status.textContent = `${pv.chapter(pv.chapterOf(id)).title} · neu ${n} von ${store.setting('roundNew')}`;
     } else if (mode === 'learn') {
       const ch = pv.chapter(pv.chapterOf(id));
       const s = countStates(ch.questionIds, store.progress.questions);
@@ -283,15 +291,19 @@ export function renderSession(main, ctx, { mode, chapterId, teil }) {
     );
   }
 
-  function showLimit(newToday) {
+  function showLimit({ newToday, round }) {
+    const reviewed = reviewedToday(pv, store.progress);
+    const text = round
+      ? `Heute ${newToday} neue Fragen und ${reviewed} Wiederholung${reviewed === 1 ? '' : 'en'}. Das war deine Tagesrunde. Was noch fällig ist, darf liegen bleiben und kommt an den nächsten Tagen dran.`
+      : `Heute ${newToday} neue Fragen. Morgen geht es weiter, dann sind auch die ersten Wiederholungen fällig.`;
     tools.detach();
     status.textContent = '';
     show(
       h(
         'article',
         { class: 'card summary' },
-        h('h2', { text: 'Tagesziel erreicht' }),
-        h('p', { text: `Heute ${newToday} neue Fragen. Morgen geht es weiter, dann sind auch die ersten Wiederholungen fällig.` }),
+        h('h2', { text: round ? 'Feierabend, Tagesrunde geschafft' : 'Tagesziel erreicht' }),
+        h('p', { text }),
         h(
           'div',
           { class: 'actions' },

@@ -46,17 +46,21 @@ export function calcQueue(pv, progress) {
   return pv.questionIds.filter((id) => progress.questions[id]?.deferred);
 }
 
+/** Heute beantwortete Fragen, die nicht neu waren (jede zählt einmal, egal in welchem Modus). */
+export function reviewedToday(pv, progress, today = dayString()) {
+  const answered = pv.questionIds.filter((id) => {
+    const at = progress.questions[id]?.lastAnswer?.at;
+    return at && dayString(at) === today;
+  }).length;
+  return Math.max(0, answered - (progress.activity[today]?.new ?? 0));
+}
+
 /**
  * Tageslimit für neue Fragen. Zum Rückstand zählen auch die heute schon wiederholten Fragen, sonst wäre die
  * Bremse bei großem Rückstand weg, sobald der Wiederholungsblock abgearbeitet ist.
  */
 export function todaysNewLimit(pv, progress, newPerDay, today = dayString()) {
-  const answered = pv.questionIds.filter((id) => {
-    const at = progress.questions[id]?.lastAnswer?.at;
-    return at && dayString(at) === today;
-  }).length;
-  const reviewed = Math.max(0, answered - (progress.activity[today]?.new ?? 0));
-  return effectiveNewLimit(newPerDay, reviewQueue(pv, progress, { today }).length + reviewed);
+  return effectiveNewLimit(newPerDay, reviewQueue(pv, progress, { today }).length + reviewedToday(pv, progress, today));
 }
 
 /**
@@ -116,9 +120,11 @@ export function examQueue(pv, teil, size = 25, random = Math.random) {
 
 /**
  * Nächster Schritt im Lernfluss.
- * settings: { calcMode: 'sofort'|'kapitelende'|'gesammelt', newPerDay }
+ * settings: { calcMode: 'sofort'|'kapitelende'|'gesammelt', newPerDay, dayRound, roundNew, roundReviews }
  * state: { ignoreLimit }
  * Fällige Wiederholungen kommen zuerst, am Block; erst danach geht es mit dem Neuen weiter.
+ * Kurze Tagesrunde (dayRound): umgekehrt, erst roundNew neue, dann höchstens roundReviews Wiederholungen, dann
+ * 'limit' mit round: true. Wer danach trotzdem weiterlernt (ignoreLimit), bekommt die normale Reihenfolge.
  * Liefert { step, defer }; defer = Rechenaufgaben, die jetzt zurückgestellt werden (Modus „gesammelt“).
  * step.type: 'question' (reason 'review'|'new'|'calc') | 'lesson' | 'summary' | 'limit' | 'done'
  */
@@ -126,13 +132,23 @@ export function nextLearnStep(pv, progress, settings, state = {}, today = dayStr
   const defer = [];
   const due = reviewQueue(pv, progress, { today, chapters: treatedChapters(pv, progress), skipDeferred: true });
   const review = due.length ? { type: 'question', id: due[0], reason: 'review' } : null;
-  if (review) return { step: review, defer };
+  const newToday = progress.activity[today]?.new ?? 0;
+  const round = !!settings.dayRound && !state.ignoreLimit;
+  if (round && newToday >= settings.roundNew) {
+    if (review && reviewedToday(pv, progress, today) < settings.roundReviews) return { step: review, defer };
+    if (review || currentChapter(pv, progress)) return { step: { type: 'limit', newToday, round: true }, defer };
+  }
+  if (review && !round) return { step: review, defer };
 
   const ch = currentChapter(pv, progress);
-  if (!ch) return { step: { type: 'done' }, defer };
+  if (!ch) {
+    // Tagesrunde ohne neuen Stoff: nur noch Wiederholungen bis zum Tagesmaß
+    if (!review) return { step: { type: 'done' }, defer };
+    const more = reviewedToday(pv, progress, today) < settings.roundReviews;
+    return { step: more ? review : { type: 'limit', newToday, round: true }, defer };
+  }
 
-  const newToday = progress.activity[today]?.new ?? 0;
-  const limitReached = !state.ignoreLimit && newToday >= todaysNewLimit(pv, progress, settings.newPerDay, today);
+  const limitReached = !round && !state.ignoreLimit && newToday >= todaysNewLimit(pv, progress, settings.newPerDay, today);
   const limit = () => ({ step: { type: 'limit', newToday }, defer });
   const open = (id) => !isSeen(progress.questions[id]) && !progress.questions[id]?.deferred;
 

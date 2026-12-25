@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createContent } from '../../docs/js/content.js';
-import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewQueue, sectionFormulas, todaysNewLimit, weakQueue } from '../../docs/js/flow.js';
+import { calcQueue, chapterSteps, examQueue, nextLearnStep, reviewedToday, reviewQueue, sectionFormulas, todaysNewLimit, weakQueue } from '../../docs/js/flow.js';
 import { chapterMark, emptyProgress, sectionMark } from '../../docs/js/store.js';
 
 const TODAY = '2026-12-08';
@@ -80,6 +80,40 @@ test('Lernfluss: fällige Wiederholungen zuerst am Block, dann Neues bis zum Tag
   p.questions.n1 = seen(2, '2026-12-20');
   assert.deepEqual(nextLearnStep(N, p, settings(), {}, TODAY).step, { type: 'limit', newToday: 30 });
   assert.equal(nextLearnStep(N, p, settings(), { ignoreLimit: true }, TODAY).step.id, 'n2');
+});
+
+test('Tagesrunde: erst neue, dann begrenzt Wiederholungen, dann Schluss', () => {
+  const at = new Date(`${TODAY}T12:00:00`).getTime();
+  const round = (roundNew, roundReviews) => ({ ...settings(), dayRound: true, roundNew, roundReviews });
+  const p = emptyProgress();
+  p.marks[sectionMark('s1')] = { lessonAt: 1 };
+  p.marks[sectionMark('s2')] = { lessonAt: 1 };
+  p.questions.n1 = seen(2, '2026-12-05');
+  p.questions.n4 = seen(2, '2026-12-06');
+  assert.equal(nextLearnStep(N, p, settings(), {}, TODAY).step.reason, 'review', 'ausgeschaltet wie bisher');
+  assert.deepEqual(nextLearnStep(N, p, round(1, 1), {}, TODAY).step, { type: 'question', id: 'n2', reason: 'new' }, 'Neues zuerst');
+  p.questions.n2 = { ...seen(2, '2026-12-11'), lastAnswer: { at, correct: true } };
+  p.activity[TODAY] = { n: 1, new: 1 };
+  assert.equal(reviewedToday(N, p, TODAY), 0, 'neue Frage zählt nicht als Wiederholung');
+  assert.deepEqual(nextLearnStep(N, p, round(1, 1), {}, TODAY).step, { type: 'question', id: 'n1', reason: 'review' });
+  p.questions.n1 = { ...seen(1, '2026-12-09'), lastAnswer: { at, correct: false } };
+  p.activity[TODAY] = { n: 3, new: 1 };
+  assert.equal(reviewedToday(N, p, TODAY), 1);
+  assert.deepEqual(nextLearnStep(N, p, round(1, 1), {}, TODAY).step, { type: 'limit', newToday: 1, round: true }, 'n4 bleibt liegen');
+  assert.equal(nextLearnStep(N, p, round(1, 2), {}, TODAY).step.id, 'n4');
+  assert.equal(nextLearnStep(N, p, round(1, 1), { ignoreLimit: true }, TODAY).step.id, 'n4', 'trotzdem weiter: normale Reihenfolge');
+});
+
+test('Tagesrunde: ohne neuen Stoff nur Wiederholungen, am Ende fertig', () => {
+  const p = emptyProgress();
+  const round = (roundReviews) => ({ ...settings(), dayRound: true, roundNew: 8, roundReviews });
+  p.marks[chapterMark('N', 'k1')] = { doneAt: 1 };
+  p.marks[chapterMark('N', 'k2')] = { doneAt: 1 };
+  p.questions.n1 = seen(2, '2026-12-05');
+  assert.equal(nextLearnStep(N, p, round(5), {}, TODAY).step.reason, 'review');
+  assert.equal(nextLearnStep(N, p, round(0), {}, TODAY).step.type, 'limit');
+  p.questions.n1 = seen(3, '2026-12-20');
+  assert.deepEqual(nextLearnStep(N, p, round(5), {}, TODAY).step, { type: 'done' });
 });
 
 test('Lernfluss: eine zurückgestellte Wiederholung kommt nicht sofort wieder', () => {

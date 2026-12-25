@@ -1,7 +1,7 @@
 // Startseite: Fortschritt, was heute dran ist, Prüfungsreife je Teil.
 import { EXAM, TEILE } from '../content.js';
 import { h } from '../dom.js';
-import { calcQueue, currentChapter, reviewQueue, todaysNewLimit, weakQueue } from '../flow.js';
+import { calcQueue, currentChapter, reviewedToday, reviewQueue, todaysNewLimit, weakQueue } from '../flow.js';
 import { addDays, countStates, dayString, daysBetween, mastery, recommendedNewPerDay, streak, teilReadiness } from '../srs.js';
 import { barLegend, chapterList, percent, progressPercent, trendChart } from './widgets.js';
 
@@ -59,7 +59,11 @@ export function renderDashboard(main, ctx) {
   const days = streak(p.activity);
   const examDate = store.setting('examDate');
   const newToday = p.activity[today]?.new ?? 0;
-  const limit = todaysNewLimit(pv, p, store.setting('newPerDay'), today);
+  const round = store.setting('dayRound');
+  const roundNew = store.setting('roundNew');
+  const roundReviews = store.setting('roundReviews');
+  const limit = round ? roundNew : todaysNewLimit(pv, p, store.setting('newPerDay'), today);
+  const reviewed = reviewedToday(pv, p, today);
   const remainingNew = countStates(pv.questionIds, p.questions).new;
   const recommended = recommendedNewPerDay(remainingNew, examDate, today);
   const delta = m.value - yesterday;
@@ -96,10 +100,38 @@ export function renderDashboard(main, ctx) {
     ),
   );
 
+  // Angebot, sobald mehr fällig ist, als in eine Tagesrunde passt; ändert nur die Einstellung.
+  const roundHint =
+    !round &&
+    due > roundReviews &&
+    h(
+      'section',
+      { class: 'card round-hint' },
+      h('h2', { text: 'Zu viele Wiederholungen?' }),
+      h('p', { text: `Mit der kurzen Tagesrunde kommen erst ${roundNew} neue Fragen, dann höchstens ${roundReviews} Wiederholungen, und danach ist Schluss. Der Rest bleibt für die nächsten Tage liegen.` }),
+      h(
+        'div',
+        { class: 'actions' },
+        h('button', {
+          class: 'btn primary',
+          type: 'button',
+          text: 'Tagesrunde einschalten',
+          onclick: () => {
+            store.setSetting('dayRound', true);
+            main.replaceChildren();
+            renderDashboard(main, ctx);
+          },
+        }),
+      ),
+      h('p', { class: 'muted small', text: 'Dein Fortschritt bleibt, wie er ist. Ändern oder ausschalten kannst du sie in den Einstellungen.' }),
+    );
+
   const tiles = h(
     'section',
     { class: 'tiles', 'aria-label': 'Heute' },
-    tile(due, 'fällig heute', due ? '#/wiederholen' : null),
+    round
+      ? tile(`${reviewed}/${Math.max(reviewed, Math.min(roundReviews, reviewed + due))}`, 'Wiederholungen heute', due ? '#/lernen' : null)
+      : tile(due, 'fällig heute', due ? '#/wiederholen' : null),
     tile(`${newToday}/${limit}`, 'neue Fragen heute'),
     tile(deferred, 'Rechenaufgaben zurückgestellt', deferred ? '#/rechnen' : null),
     tile(weak, 'Schwachstellen', weak ? '#/schwachstellen' : null),
@@ -130,6 +162,7 @@ export function renderDashboard(main, ctx) {
   main.append(
     progress,
     next,
+    ...(roundHint ? [roundHint] : []),
     tiles,
     readiness,
     h('section', { class: 'card' }, h('h2', { text: 'Kapitel' }), chapterList(ctx, pv), barLegend()),

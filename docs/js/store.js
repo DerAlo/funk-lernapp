@@ -16,6 +16,9 @@ export const DEFAULT_SETTINGS = {
   path: null, // gewählter Lernpfad (null = Onboarding zeigen)
   calcMode: 'kapitelende', // 'sofort' | 'kapitelende' | 'gesammelt'
   newPerDay: 30,
+  dayRound: false, // kurze Tagesrunde: erst roundNew neue Fragen, dann höchstens roundReviews Wiederholungen
+  roundNew: 8,
+  roundReviews: 22,
   examDate: null, // YYYY-MM-DD
   autoFormula: true,
   formulaCards: false, // Formel-Ausschnitt unter der Frage aufgeklappt (sonst zugeklappt, selbst aufklappen)

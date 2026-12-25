@@ -68,6 +68,44 @@ export function renderSettings(main, ctx) {
   };
   updateRecommendation();
 
+  const roundField = (name, label, max) =>
+    h(
+      'label',
+      { class: 'field inline' },
+      label,
+      h('input', {
+        type: 'number',
+        min: '0',
+        max: String(max),
+        inputmode: 'numeric',
+        value: String(store.setting(name)),
+        onchange: (e) => {
+          const n = Math.max(0, Math.min(max, Math.round(Number(e.target.value) || 0)));
+          e.target.value = String(n);
+          store.setSetting(name, n);
+        },
+      }),
+    );
+  const roundFields = h('div', {}, roundField('roundNew', 'Neue Fragen je Tagesrunde', 100), roundField('roundReviews', 'Wiederholungen je Tagesrunde (höchstens)', 300));
+  const showRhythm = () => {
+    roundFields.hidden = !store.setting('dayRound');
+    numberField.hidden = !!store.setting('dayRound');
+  };
+  const roundToggle = h(
+    'label',
+    { class: 'toggle' },
+    h('input', {
+      type: 'checkbox',
+      role: 'switch',
+      checked: store.setting('dayRound'),
+      onchange: (e) => {
+        store.setSetting('dayRound', e.target.checked);
+        showRhythm();
+      },
+    }),
+    h('span', {}, h('strong', { text: 'Kurze Tagesrunde' }), h('span', { class: 'muted small', text: 'Erst neue Fragen, dann eine begrenzte Zahl Wiederholungen, dann Schluss. Aus: erst alle fälligen Wiederholungen, dann Neues.' })),
+  );
+
   const numberField = h(
     'label',
     { class: 'field inline' },
@@ -87,6 +125,7 @@ export function renderSettings(main, ctx) {
     }),
     recommendation,
   );
+  showRhythm();
 
   const examField = h(
     'label',
@@ -120,7 +159,7 @@ export function renderSettings(main, ctx) {
         location.hash = '#/';
       }),
     ),
-    h('section', { class: 'card' }, h('h2', { text: 'Lernrhythmus' }), numberField, examField, calcModes),
+    h('section', { class: 'card' }, h('h2', { text: 'Lernrhythmus' }), roundToggle, roundFields, numberField, examField, calcModes),
     h('section', { class: 'card' }, h('h2', { text: 'Werkzeuge' }), ...toggles),
     h(
       'section',
