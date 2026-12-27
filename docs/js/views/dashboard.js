@@ -74,6 +74,7 @@ export function renderDashboard(main, ctx) {
     h('p', { class: 'eyebrow' }, pv.title, ' · ', h('a', { href: '#/einstellungen', text: 'ändern' })),
     h('p', { class: 'progress-big' }, h('strong', { text: progressPercent(m.value) }), h('span', { class: `delta${delta > 0 ? ' up' : ''}`, text: `heute ${delta >= 0 ? '+' : '−'}${percent(Math.abs(delta), 1)}` })),
     h('p', { class: 'muted small', text: `gesehen ${percent(m.seen)} · sicher ${percent(m.sure)} · Lernserie ${days} ${days === 1 ? 'Tag' : 'Tage'}` }),
+    h('p', {}, h('a', { class: 'btn', href: '#/statistik', text: 'Alle Statistiken ansehen' })),
     stateLegend(),
     values.some((v) => v > 0) ? trendChart(values, `Fortschritt der letzten ${TREND_DAYS} Tage`) : h('p', { class: 'muted small', text: 'Der Verlauf der letzten 30 Tage erscheint ab der ersten Antwort.' }),
     examDate &&

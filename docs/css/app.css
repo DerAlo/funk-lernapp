@@ -1181,3 +1181,20 @@ code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-si
 .chapter-lessons ol { margin: 6px 0 4px; padding-left: 1.6em; display: grid; gap: 4px; }
 .chapter-item .chapter-lessons a { display: inline; padding: 0; border: 0; color: var(--text); text-decoration: underline; text-decoration-color: var(--line); }
 .chapter-lessons a:hover { color: var(--accent); }
+
+/* Statistikseite */
+.stats-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 700px) { .stats-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.stat-rows, .stat-list { list-style: none; margin: 0; padding: 0; }
+.stat-rows li { display: grid; grid-template-columns: 5.5rem 1fr 3.5rem; align-items: center; gap: 10px; padding: 4px 0; }
+.stat-rows .meter { display: block; height: 10px; background: var(--bar-new); border-radius: 4px; overflow: hidden; }
+.stat-rows .meter span { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.stat-value { text-align: right; font-variant-numeric: tabular-nums; }
+.stat-list li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.stat-list li:last-child { border-bottom: 0; }
+.stat-chart { margin-top: 18px; }
+.stat-chart h3 { font-size: 0.95rem; margin: 0 0 6px; }
+.cols { display: flex; gap: 2px; height: 80px; border-bottom: 1px solid var(--line); }
+.cols button { flex: 1; display: flex; align-items: flex-end; border: 0; padding: 0; background: none; cursor: pointer; }
+.cols button span { display: block; width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; }
+.cols-axis { display: flex; justify-content: space-between; margin: 2px 0 0; }

@@ -15,6 +15,7 @@ import { renderOnboarding } from './views/onboarding.js';
 import { renderAbout, renderLernplan } from './views/pages.js';
 import { renderSession } from './views/session.js';
 import { renderSettings } from './views/settings.js';
+import { renderStats } from './views/stats.js';
 
 const main = document.getElementById('main');
 const topbar = document.querySelector('.topbar');
@@ -32,6 +33,7 @@ const NAV = [
   ['rechnen', 'Rechenaufgaben', false],
   ['schwachstellen', 'Schwachstellen', false],
   ['kapitel', 'Kapitel', true],
+  ['statistik', 'Statistik', true],
   ['pruefung', 'Prüfung', true],
   ['lernplan', 'Lernplan', false],
   ['einstellungen', 'Einstellungen', false],
@@ -58,6 +60,7 @@ const VIEWS = {
   lernplan: (arg) => renderLernplan(main, ctx, arg),
   einstellungen: () => renderSettings(main, ctx),
   ueber: () => renderAbout(main, ctx),
+  statistik: () => renderStats(main, ctx),
 };
 
 function render() {
