@@ -50,7 +50,7 @@ const KEY_ROWS = [
       K(`x<sup>${BOX}</sup>`, 'pow', '', `<sup>${BOX}</sup>√${BOX}`, 'root'),
       K('log', 'fn:log', '', `10<sup>${BOX}</sup>`, 'pow10'),
       K('ln', 'fn:ln', '', `<i>e</i><sup>${BOX}</sup>`, 'epow'),
-      K('(', '('),
+      K('(', '(', '', 'log<sub>2</sub>', 'fn:log2'),
     ],
   ],
   [
@@ -87,6 +87,7 @@ const ARIA = {
   neg: 'Vorzeichen minus',
   inv: 'Kehrwert',
   'fn:asin': 'arcsin',
+  'fn:log2': 'Logarithmus zur Basis 2',
   'fn:acos': 'arccos',
   'fn:atan': 'arctan',
   par: 'parallel',

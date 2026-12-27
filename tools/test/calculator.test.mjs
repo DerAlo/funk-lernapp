@@ -430,3 +430,8 @@ test('Standardanzeige: dezimal bei Komma, SI-Präfix oder ×10ˣ in der Eingabe,
   ed.insert('k');
   assert.equal(hasDecimalInput(ed.root), true);
 });
+
+test('log2: Logarithmus zur Basis 2 (Bit je Symbol)', () => {
+  assert.equal(evaluate('log2(8)'), 3);
+  assert.equal(evaluate('log2(1024)'), 10);
+});

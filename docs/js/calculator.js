@@ -297,6 +297,7 @@ export const FUNCTIONS = {
   sqrt: sqrtV,
   log: logV,
   lg: logV,
+  log2: float((x) => Math.log2(positive(x))), // Bit je Symbol: log2(Zustände)
   ln: float((x) => Math.log(positive(x))),
   exp: float(Math.exp),
   abs: absV,
@@ -322,6 +323,7 @@ export const FUNCTIONS = {
 /** Anzeigenamen der Funktionen im Eingabebaum (ohne die öffnende Klammer). */
 export const FUNCTION_LABELS = {
   asin: 'sin⁻¹',
+  log2: 'log₂',
   acos: 'cos⁻¹',
   atan: 'tan⁻¹',
   abs: 'Abs',
